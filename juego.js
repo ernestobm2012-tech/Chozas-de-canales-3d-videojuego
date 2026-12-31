@@ -58,7 +58,7 @@ for (const [tipo, plano, plantas, tejado, ref] of M.b) {
   const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
   const e = { tipo, r, cx, cz, area, ref, tejado, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
   e.plantas = plantas || (tipo === 3 ? 2 : rnd() < 0.3 ? 1 : 2);
-  e.h = tipo === 1 ? 11 : tipo === 2 ? 8 : tipo === 4 ? 8 : tipo === 3 ? Math.max(5, e.plantas * 3) : 0.35 + e.plantas * 2.85;
+  e.h = tipo === 1 ? 11 : tipo === 2 ? 8 : tipo === 3 ? Math.max(5, e.plantas * 3) : 0.35 + e.plantas * 2.85;
   if (tipo === 1) iglesia = e; if (tipo === 2) ayunto = e;
   edificios.push(e);
 }
@@ -147,7 +147,7 @@ const tiendas = [];
 (M.c || []).forEach(([nombre, x, z], n) => {
   let mejor = null, nota_ = 1e9;
   for (const e of edificios) {
-    if (e.tipo === 1 || e.tipo === 2 || e.tipo === 4 || x < e.x0 - 60 || x > e.x1 + 60 || z < e.z0 - 60 || z > e.z1 + 60) continue;
+    if (e.tipo === 1 || e.tipo === 2 || e.tipo === 5 || x < e.x0 - 60 || x > e.x1 + 60 || z < e.z0 - 60 || z > e.z1 + 60) continue;
     for (const c of e.caras) {
       if (!c || !c.calle || c.L < 3.2) continue;
       const w = Math.min(4.4, c.L - 0.3), dx = x - c.p[0], dz = z - c.p[1];
@@ -169,66 +169,12 @@ const tiendas = [];
   tiendas.push({ nombre, x: px, z: pz, ox: c.ox, oz: c.oz });
 });
 
-// ---------- centro comercial (2 plantas; los comercios van dentro) ----------
-const DENTRO = ['Goancarla Pizzas', 'Mi Pequeña Rancón', 'Farratería'];
-const usados = [];
-function centroComercial(ed) {
-  const t = trozo(ed.cx, ed.cz), h = ed.h;
-  for (const c of ed.caras) {
-    if (!c || c.base >= h - 0.3) continue;
-    const { p, q, L, ux, uz, ox, oz, base } = c;
-    quad(t, [p[0], base, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], base, q[1]], 0xe6d2ae, 'revoco');
-    if (base) continue;
-    const paño = (u0, u1, y0, y1, color, sep, mat) => {
-      const a = [p[0] + ux * u0 + ox * sep, p[1] + uz * u0 + oz * sep], b = [p[0] + ux * u1 + ox * sep, p[1] + uz * u1 + oz * sep];
-      quad(t, [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], color, mat);
-    };
-    paño(0, L, 3.65, 4.15, 0x8a3b22, 0.06);
-    paño(0, L, h - 0.35, h, 0x8a3b22, 0.06);
-    const n = Math.max(1, Math.floor(L / 4.2));
-    for (let k = 0; k < n; k++) {
-      const u = (k + 0.5) * L / n;
-      paño(u - 1.7, u + 1.7, 0.15, 3.1, 0x2f363c, 0.05);
-      paño(u - 1.55, u + 1.55, 0.3, 2.95, 0x6f93aa, 0.09, k % 3 === 1 ? 'cristal' : 'cristalLuz');
-      paño(u - 0.04, u + 0.04, 0.3, 2.95, 0x2f363c, 0.12);
-      paño(u - 1.2, u + 1.2, 4.9, 6.6, 0xfbf7ee, 0.05);
-      paño(u - 1.05, u + 1.05, 5.05, 6.45, 0x5b7f96, 0.09, k % 2 ? 'cristal' : 'cristalLuz');
-    }
-  }
-  const anillo = ed.r.map(v => new THREE.Vector2(v[0], v[1]));
-  for (const f of THREE.ShapeUtils.triangulateShape(anillo, [])) tri(t, ...f.map(i => [anillo[i].x, h, anillo[i].y]), 0xb9bcbf);
-}
-// rótulo grande y panel de la entrada en las fachadas del centro que dan a la calle
-{
-  const caras = edificios.filter(e => e.tipo === 4).flatMap(e => e.caras.filter(c => c && !c.base && c.L > 12));
-  caras.sort((a, b) => b.L - a.L);
-  const tabla = (() => {
-    const cv = document.createElement('canvas'); cv.width = 384; cv.height = 256;
-    const g = cv.getContext('2d'); g.fillStyle = '#14304d'; g.fillRect(0, 0, 384, 256);
-    g.fillStyle = '#ffd34d'; g.textAlign = 'center'; g.font = '800 34px Georgia,serif'; g.fillText('DENTRO', 192, 52);
-    g.fillStyle = '#fff'; g.font = '700 32px system-ui,sans-serif'; DENTRO.forEach((n, i) => g.fillText(n, 192, 112 + i * 52));
-    return new THREE.CanvasTexture(cv);
-  })();
-  const grande = rotulo('C.C. La Pocheca', 0x8a3b22);
-  const colocar = (c, u, y, w, h_, mapa) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h_), new THREE.MeshBasicMaterial({ map: mapa }));
-    m.position.set(c.p[0] + c.ux * u + c.ox * 0.25, y, c.p[1] + c.uz * u + c.oz * 0.25); m.rotation.y = Math.atan2(c.ox, c.oz); scene.add(m);
-    return m.position;
-  };
-  for (const c of caras.filter(c => c.calle).concat(caras.filter(c => !c.calle)).slice(0, 4)) {
-    colocar(c, c.L / 2, 7.15, Math.min(11, c.L - 1), Math.min(11, c.L - 1) * 80 / 512, grande);
-    const pos = colocar(c, c.L * 0.28, 1.9, 3, 2, tabla);
-    usados.push({ x: pos.x, z: pos.z, ox: c.ox, oz: c.oz });
-  }
-  if (usados.length) tiendas.push({ nombre: 'C.C. La Pocheca', ...usados[0] });
-}
-
 // ---------- fachadas y tejados ----------
 const mezcla = (a, b, f) => col.set(a).lerp(new THREE.Color(b), f).getHex();
 for (const ed of edificios) {
   const { tipo, r, cx, cz, area, h, plantas, caras } = ed;
   if (tipo === 1 || tipo === 2) continue;
-  if (tipo === 4) { centroComercial(ed); continue; }
+  if (tipo === 5) continue;
   const t = trozo(cx, cz);
   let s = ed.ref || (rnd() * 9972 | 0) + 1; const az = () => (s = (s * 16807) % 2147483647) / 2147483647; az(); az();
   const pared = tipo === 3 ? 0xcfd2d4 : PAREDES[az() * PAREDES.length | 0];
@@ -317,31 +263,14 @@ for (const [x1, z1, x2, z2, puerta, ref] of M.t || []) {
   pared_(a, b);
 }
 
-// ---------- vallas de los parques ----------
-for (const [k, , plano] of M.a) {
-  if (k !== 'p') continue;
-  const r = pts(plano);
-  r.forEach((p, i) => {
-    const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (L < 1) return;
-    const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, t = trozo(p[0], p[1]);
-    // hueco de entrada en medio de los lados largos
-    for (const [u0, u1] of L > 9 ? [[0, L / 2 - 1.6], [L / 2 + 1.6, L]] : [[0, L]]) {
-      const punto_ = u => [p[0] + ux * u, p[1] + uz * u];
-      for (let u = u0; u < u1; u += 2.5) {
-        const fin = Math.min(u + 2.5, u1), m = punto_((u + fin) / 2);
-        if (cercaCalle(m[0], m[1], -0.4)) continue;
-        const a = punto_(u), b = punto_(fin);
-        for (const y of [0.25, 1.15]) quad(t, [a[0], y, a[1]], [a[0], y + 0.07, a[1]], [b[0], y + 0.07, b[1]], [b[0], y, b[1]], 0x244236);
-        for (let v = u; v <= fin; v += 0.3) {
-          const c = punto_(v), d = punto_(v + 0.05);
-          quad(t, [c[0], 0, c[1]], [c[0], 1.35, c[1]], [d[0], 1.35, d[1]], [d[0], 0, d[1]], 0x2e5243);
-        }
-        pared_(a, b);
-      }
-    }
-  });
-}
+// ---------- centro comercial y parques ----------
+const centro = crearCentro({ scene, quad, trozo, meter, edificios });
+const pieza = (geo, color, x, y, z, padre = scene) => {
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+  m.position.set(x, y, z); padre.add(m); return m;
+};
+crearParques({ scene, quad, trozo, meter, pieza, cercaCalle, zonas: M.a.filter(z => z[0] === 'p' || z[0] === 'y').map(z => ({ r: pts(z[2]), juegos: z[0] === 'y' })) });
+tiendas.push({ nombre: 'C.C. La Pocheca', x: centro.entrada[0], z: centro.entrada[1], ox: -0.777, oz: -0.6295 });
 
 // ---------- suelo, calles y zonas ----------
 const granoSuelo = document.createElement('canvas'); granoSuelo.width = granoSuelo.height = 256;
@@ -488,10 +417,6 @@ function cartel(texto, x, y, z, ancho = 13) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv) }));
   sp.scale.set(ancho, ancho * 112 / 512, 1); sp.position.set(x, y, z); scene.add(sp); carteles.push(sp); return sp;
 }
-const pieza = (geo, color, x, y, z, padre = scene) => {
-  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
-  m.position.set(x, y, z); padre.add(m); return m;
-};
 crearMonumentos(scene, M.a.filter(z => z[0] === 'z').map(z => pts(z[2])));
 if (iglesia) cartel('Iglesia de Sta. María Magdalena', 52, 17, 106, 17);
 if (ayunto) cartel('Ayuntamiento', ayunto.cx, 14, ayunto.cz, 11);
@@ -632,6 +557,8 @@ for (let i = 0; i < 45 && paseables.length; i++) {
   const g = persona({ camisa: ROPA[rnd() * ROPA.length | 0], pantalon: rnd() < 0.5 ? 0x39424e : 0x6b5a48, pelo: rnd() < 0.75 ? [0x2a1d14, 0x6b4526, 0xb9b4ac][rnd() * 3 | 0] : 0 });
   scene.add(g); vecinos.push({ g, c, i: rnd() * (c.p.length - 1) | 0, s: rnd(), dir: rnd() < 0.5 ? 1 : -1, fase: rnd() * 6, saludo: 0 });
 }
+// gente dentro del centro comercial
+centro.gente.forEach(([x, z], i) => { const g = persona({ camisa: ROPA[(i * 2 + 1) % ROPA.length], pantalon: 0x39424e, pelo: [0x2a1d14, 0x6b4526, 0xb9b4ac][i] }); g.position.set(x, 0, z); g.rotation.y = i * 2; scene.add(g); });
 function moverVecinos(dt) {
   for (const v of vecinos) {
     let a = v.c.p[v.i], b = v.c.p[v.i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -866,6 +793,7 @@ function nombreCalle() {
     const d = Math.hypot(x - ax - dx * s, z - az - dz * s);
     if (d < m) { m = d; n = c.nombre; }
   }
+  if (centro.dentro(x, z)) n = 'C.C. La Pocheca';
   $('calle').textContent = n; $('calle').style.opacity = n ? 1 : 0;
 }
 
@@ -921,8 +849,10 @@ function cuadro(ahora) {
   if (modo === 'menu') { camAng += dt * 0.07; objetivo.set(p.x - Math.sin(camAng) * 46, 30, p.z - Math.cos(camAng) * 46); }
   sol.position.set(p.x - 40, 60, p.z + 25); sol.target.position.set(p.x, 0, p.z);
   estrellas.position.set(p.x, 0, p.z); luna.position.set(p.x + 220, 230, p.z - 420);
+  const bajoTecho = !aerea && modo !== 'menu' && centro.dentro(p.x, p.z);
+  if (bajoTecho) { const [cx, cz] = centro.camara(p.x, p.z, camAng); objetivo.set(cx, 2.9, cz); camera.position.copy(objetivo); }
   camera.position.lerp(objetivo, Math.min(1, dt * 7));
-  camera.lookAt(p.x, 2, p.z);
+  camera.lookAt(p.x, bajoTecho ? 1.7 : 2, p.z);
 
   for (const c of carteles) c.material.opacity = Math.max(0, Math.min(1, (Math.hypot(c.position.x - p.x, c.position.z - p.z) - 14) / 14));
   if (++cont % 6 === 0) { mini(); nombreCalle(); if (modo === 'juego') marcador(); }
