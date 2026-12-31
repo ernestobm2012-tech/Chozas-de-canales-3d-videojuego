@@ -12,7 +12,7 @@ scene.fog = new THREE.Fog(0xb9d9ee, 130, 520);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 900);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-scene.add(new THREE.HemisphereLight(0xdcefff, 0x8a7050, 0.75));
+const cielo = new THREE.HemisphereLight(0xdcefff, 0x8a7050, 0.75); scene.add(cielo);
 const sol = new THREE.DirectionalLight(0xfff1d0, 0.65); sol.position.set(-60, 90, 40); scene.add(sol);
 
 // ---------- geometría por parcelas de 160 m ----------
@@ -197,6 +197,30 @@ arboles.forEach(([x, z, s], i) => {
 });
 tronco.frustumCulled = copa.frustumCulled = false;
 scene.add(tronco, copa);
+
+// ---------- farolas (solo luz pintada, para que vaya fluido en el móvil) ----------
+const farolas = [];
+for (const c of calles) {
+  if (c.ancho < 4) continue;
+  let resto = 12;
+  for (let i = 0; i + 1 < c.p.length; i++) {
+    const [ax, az] = c.p[i], dx = c.p[i + 1][0] - ax, dz = c.p[i + 1][1] - az, L = Math.hypot(dx, dz);
+    for (; resto < L; resto += 28) {
+      const x = ax + dx * resto / L - dz / L * (c.ancho / 2 + 0.2), z = az + dz * resto / L + dx / L * (c.ancho / 2 + 0.2);
+      if (!ocupado(x, z) && !farolas.some(f => Math.hypot(f[0] - x, f[1] - z) < 14)) farolas.push([x, z]);
+    }
+    resto -= L;
+  }
+}
+const instanciar = (geo, mat, y, giro) => {
+  const m = new THREE.InstancedMesh(geo, mat, farolas.length), o = new THREE.Object3D();
+  farolas.forEach(([x, z], i) => { o.position.set(x, y, z); o.rotation.x = giro || 0; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+  m.frustumCulled = false; scene.add(m); return m;
+};
+instanciar(new THREE.CylinderGeometry(0.07, 0.1, 3.8, 5), new THREE.MeshLambertMaterial({ color: 0x2b2f33 }), 1.9);
+const bombillas = instanciar(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8d8f8a }), 3.9);
+const charcos = instanciar(new THREE.CircleGeometry(5.5, 16), new THREE.MeshBasicMaterial({ color: 0xffc766, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }), 0.13, -Math.PI / 2);
+charcos.visible = false;
 
 // ---------- carteles y monumentos ----------
 const carteles = [];
@@ -421,7 +445,7 @@ function moverChispas(dt) {
 
 // ---------- mandos ----------
 const teclas = {};
-addEventListener('keydown', e => { teclas[e.key.toLowerCase()] = 1; if (e.key.toLowerCase() === 'b') cambiarBici(); if (e.key.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA') return; teclas[e.key.toLowerCase()] = 1; if (e.key.toLowerCase() === 'b') cambiarBici(); if (e.key.startsWith('Arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { teclas[e.key.toLowerCase()] = 0; });
 const joy = { id: null, x: 0, y: 0 }, mirar = { id: null, x: 0, y: 0 };
 const lienzo = $('c');
@@ -448,6 +472,53 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) lienzo.ad
   if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; $('knob').style.transform = ''; }
   if (e.pointerId === mirar.id) mirar.id = null;
 });
+
+// ---------- noche, vista aérea y notas ----------
+let noche = false, aerea = false;
+function ponerNoche(n) {
+  noche = n;
+  scene.background.set(n ? 0x0e1a33 : 0x9fd0f0); scene.fog.color.set(n ? 0x131f38 : 0xb9d9ee);
+  cielo.intensity = n ? 0.5 : 0.75; cielo.color.set(n ? 0x7f98d0 : 0xdcefff); sol.intensity = n ? 0.15 : 0.65;
+  bombillas.material.color.set(n ? 0xffe2a0 : 0x8d8f8a); charcos.visible = n;
+  $('bnoche').textContent = n ? '☀️' : '🌙';
+}
+function ponerAerea(a) {
+  aerea = a; $('baerea').classList.toggle('on', a);
+  scene.fog.near = a ? 420 : 130; scene.fog.far = a ? 1300 : 520;
+  camera.far = a ? 1800 : 900; camera.updateProjectionMatrix();
+}
+$('bnoche').onclick = () => ponerNoche(!noche);
+$('baerea').onclick = () => ponerAerea(!aerea);
+let notas = [];
+try { notas = JSON.parse(localStorage.getItem('chozas-notas')) || []; } catch (e) {}
+let aqui = null;
+const textoNotas = () => notas.map((n, i) => `${i + 1}. ${n.calle || 'sin calle'} [x ${n.x}, z ${n.z}, rumbo ${n.rumbo}]: ${n.texto}`).join('\n');
+function pintarNotas() {
+  $('lista').textContent = notas.length ? `Notas guardadas en este móvil: ${notas.length}. La última: «${notas[notas.length - 1].texto}»` : 'Todavía no hay notas guardadas.';
+}
+$('bnota').onclick = () => {
+  const p = jugador.position;
+  nombreCalle();
+  aqui = { calle: $('calle').textContent, x: Math.round(p.x), z: Math.round(p.z), rumbo: ((Math.round(180 - camAng * 180 / Math.PI) % 360) + 360) % 360 };
+  $('donde').textContent = 'Estás en ' + (aqui.calle || 'un sitio sin calle') + '. Mira hacia lo que quieres corregir.';
+  $('todas').hidden = true; pintarNotas(); $('notas').hidden = false;
+};
+$('cerrar').onclick = () => { $('notas').hidden = true; };
+$('guardar').onclick = () => {
+  const t = $('texto').value.trim();
+  if (!t) return;
+  notas.push({ ...aqui, texto: t });
+  try { localStorage.setItem('chozas-notas', JSON.stringify(notas)); } catch (e) {}
+  $('texto').value = ''; $('notas').hidden = true; avisar(`📝 Nota ${notas.length} guardada`);
+};
+$('copiar').onclick = () => {
+  if (!notas.length) return;
+  const t = textoNotas();
+  $('todas').value = t; $('todas').hidden = false; $('todas').select();
+  const ok = () => { $('lista').textContent = 'Copiadas. Pégalas en el chat con Claude.'; };
+  const mal = () => { $('lista').textContent = 'Mantén pulsado el texto de abajo y cópialo.'; };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, mal); else mal();
+};
 
 // ---------- mapa ----------
 const plano = document.createElement('canvas'); const ESC = 1.4, X0 = -900, Z0 = -700; plano.width = 1800 * ESC; plano.height = 1300 * ESC;
@@ -514,13 +585,13 @@ let antes = performance.now(), cont = 0;
 const objetivo = new THREE.Vector3();
 function cuadro(ahora) {
   const dt = Math.min(0.05, (ahora - antes) / 1000); antes = ahora;
-  const jugando = modo !== 'menu' && $('grande').style.display !== 'flex';
+  const jugando = modo !== 'menu' && $('grande').style.display !== 'flex' && $('notas').hidden;
   let ix = joy.x + ((teclas.d || teclas.arrowright) ? 1 : 0) - ((teclas.a || teclas.arrowleft) ? 1 : 0);
   let iy = joy.y + ((teclas.s || teclas.arrowdown) ? 1 : 0) - ((teclas.w || teclas.arrowup) ? 1 : 0);
   let fuerza = Math.min(1, Math.hypot(ix, iy)); if (!jugando || fuerza < 0.12) fuerza = 0;
   if (fuerza) {
     const rumbo = camAng + Math.atan2(-ix, -iy);
-    const vel = (enBici ? 15 : 6.5) * fuerza, pasos = Math.ceil(vel * dt / 0.3);
+    const vel = (aerea ? 28 : enBici ? 15 : 6.5) * fuerza, pasos = Math.ceil(vel * dt / 0.3);
     for (let i = 0; i < pasos; i++) {
       jugador.position.x += Math.sin(rumbo) * vel * dt / pasos; jugador.position.z += Math.cos(rumbo) * vel * dt / pasos;
       chocar(jugador.position, 0.55);
@@ -557,6 +628,7 @@ function cuadro(ahora) {
     dist = Math.max(5, d - 0.7); alto = Math.max(alto, 10.5); break;
   }
   objetivo.set(p.x - Math.sin(camAng) * dist, Math.max(2, alto), p.z - Math.cos(camAng) * dist);
+  if (aerea) objetivo.set(p.x - Math.sin(camAng) * 150, 190 + camAlto * 8, p.z - Math.cos(camAng) * 150);
   if (modo === 'menu') { camAng += dt * 0.07; objetivo.set(p.x - Math.sin(camAng) * 46, 30, p.z - Math.cos(camAng) * 46); }
   camera.position.lerp(objetivo, Math.min(1, dt * 7));
   camera.lookAt(p.x, 2, p.z);

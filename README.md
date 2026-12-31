@@ -1,6 +1,6 @@
 # Chozas de Canales 3D
 
-Videojuego en el navegador ambientado en Chozas de Canales (Toledo), con las calles y edificios reales del pueblo. A pie o en bici; el primer reto es recoger las 12 uvas.
+Videojuego en el navegador ambientado en Chozas de Canales (Toledo), con las calles y edificios reales del pueblo. A pie o en bici, con vista aérea, modo noche y notas de corrección desde dentro del juego (botón 📝; se copian y se pegan en el chat). El primer reto es recoger las 12 uvas.
 
 ## Archivos
 - `index.html`: pantalla, menús y estilos.

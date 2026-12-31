@@ -20,6 +20,13 @@ canvas{display:block}
 #bbici{bottom:calc(30px + env(safe-area-inset-bottom))}
 #bbici.on{background:#ffd23f}
 #bmapa{bottom:calc(108px + env(safe-area-inset-bottom))}
+.arriba{position:fixed;left:calc(10px + env(safe-area-inset-left));width:46px;height:46px;border-radius:50%;border:0;background:#fff;font-size:22px;box-shadow:0 2px 8px rgba(0,0,0,.22)}
+#baerea{top:calc(56px + env(safe-area-inset-top))}
+#bnoche{top:calc(110px + env(safe-area-inset-top))}
+#bnota{top:calc(164px + env(safe-area-inset-top))}
+.arriba.on{background:#ffd23f}
+textarea{width:100%;min-height:96px;border:2px solid #cbbfa8;border-radius:12px;padding:10px;font:inherit;font-size:16px;-webkit-user-select:text;user-select:text;touch-action:auto}
+#lista{margin-top:10px;font-size:13px;text-align:left;color:#445}
 #aviso{left:50%;transform:translateX(-50%);bottom:calc(170px + env(safe-area-inset-bottom));opacity:0;transition:opacity .35s;pointer-events:none;max-width:88vw;text-align:center;border-radius:16px}
 .velo{position:fixed;inset:0;background:rgba(10,25,45,.62);display:flex;align-items:center;justify-content:center;padding:18px;z-index:5}
 .caja{background:#fff;border-radius:20px;padding:22px;max-width:420px;width:100%;text-align:center;max-height:100%;overflow:auto}
@@ -42,6 +49,18 @@ canvas{display:block}
 <button class="btn" id="bmapa" aria-label="Mapa">🗺️</button>
 <button class="btn" id="bbici" aria-label="Bici">🚲</button>
 <div class="pill" id="aviso"></div>
+<button class="arriba" id="baerea" aria-label="Vista aérea">🦅</button>
+<button class="arriba" id="bnoche" aria-label="Noche o día">🌙</button>
+<button class="arriba" id="bnota" aria-label="Apuntar una corrección">📝</button>
+<div class="velo" id="notas" hidden><div class="caja">
+  <h1>Nota de corrección</h1><p id="donde"></p>
+  <textarea id="texto" placeholder="Ej.: esta casa es blanca, con la puerta verde y dos balcones"></textarea>
+  <button id="guardar">Guardar nota</button>
+  <button class="sec" id="copiar">Copiar todas las notas</button>
+  <button class="sec" id="cerrar">Cerrar</button>
+  <div id="lista"></div>
+  <textarea id="todas" readonly hidden></textarea>
+</div></div>
 <div class="velo" id="grande"><canvas width="900" height="900"></canvas></div>
 <div class="velo" id="menu"><div class="caja">
   <h1>Chozas de Canales 3D</h1>
