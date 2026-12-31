@@ -30,6 +30,15 @@ const col = new THREE.Color();
 // metros que ocupa cada repetición del dibujo
 const ESCALA = { liso: 4, revoco: 3, ladrillo: 1.6, piedra: 2.4, teja: 2, asfalto: 5, acera: 2, tierra: 9, cristal: 4, cristalLuz: 4 };
 function tri(t, a, b, c, color, mat = 'liso') {
+  const lado = (p, q) => Math.hypot(q[0] - p[0], q[2] - p[2]);
+  const l1 = lado(a, b), l2 = lado(b, c), l3 = lado(c, a), l = Math.max(l1, l2, l3);
+  if (l > 11) {
+    const med = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    if (l === l1) { const m = med(a, b); tri(t, a, m, c, color, mat); tri(t, m, b, c, color, mat); }
+    else if (l === l2) { const m = med(b, c); tri(t, a, b, m, color, mat); tri(t, a, m, c, color, mat); }
+    else { const m = med(c, a); tri(t, a, b, m, color, mat); tri(t, m, b, c, color, mat); }
+    return;
+  }
   col.set(color);
   const d = t[mat] || (t[mat] = { p: [], c: [], u: [] });
   d.p.push(...a, ...b, ...c);
@@ -293,9 +302,10 @@ const granoSuelo = document.createElement('canvas'); granoSuelo.width = granoSue
   const tonos = ['#bda770', '#d3c193', '#a9a262', '#c2ae7c', '#97955a'];
   for (let i = 0; i < 2600; i++) { g.fillStyle = tonos[rnd() * tonos.length | 0]; g.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 5, 2 + rnd() * 5); } }
 const texSuelo = new THREE.CanvasTexture(granoSuelo); texSuelo.wrapS = texSuelo.wrapT = THREE.RepeatWrapping; texSuelo.repeat.set(300, 260);
-const suelo = new THREE.Mesh(new THREE.PlaneGeometry(4200, 3600), new THREE.MeshLambertMaterial({ map: texSuelo }));
+const geoSuelo = new THREE.PlaneGeometry(4200, 3600, 350, 300); geoSuelo.rotateX(-Math.PI / 2); geoSuelo.translate(0, -0.22, 0);
+const suelo = new THREE.Mesh(geoSuelo, new THREE.MeshLambertMaterial({ map: texSuelo }));
 suelo.receiveShadow = true;
-suelo.rotation.x = -Math.PI / 2; suelo.position.y = -0.06; scene.add(suelo);
+scene.add(suelo);
 const COLZONA = { p: 0x86b05a, d: 0xc56b47, z: 0xd8d0c0, c: 0xbfa66c, h: 0x9fae5e, y: 0xe2b873 };
 M.a.forEach(([k, , plano], n) => {
   const lista = pts(plano).map(p => new THREE.Vector2(p[0], p[1]));
@@ -538,7 +548,7 @@ function hacerUvas(s) {
   pieza(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 5), 0x6b4a25, 0, 1.3, 0, g);
   const luz = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe36b, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   luz.position.y = 18; g.add(luz);
-  g.position.set(s.x, 1.6, s.z); scene.add(g); return g;
+  g.position.set(s.x, RELIEVE(s.x, s.z) + 1.6, s.z); scene.add(g); return g;
 }
 const uvas = sitios.map(s => ({ s, m: hacerUvas(s), cogida: false }));
 
@@ -637,7 +647,8 @@ for (let i = 0; i < 45 && paseables.length; i++) {
   scene.add(g); vecinos.push({ g, c, i: rnd() * (c.p.length - 1) | 0, s: rnd(), dir: rnd() < 0.5 ? 1 : -1, fase: rnd() * 6, saludo: 0 });
 }
 // gente dentro del centro comercial
-centro.gente.forEach(([x, z], i) => { const g = persona({ camisa: ROPA[(i * 2 + 1) % ROPA.length], pantalon: 0x39424e, pelo: [0x2a1d14, 0x6b4526, 0xb9b4ac][i] }); g.position.set(x, 0, z); g.rotation.y = i * 2; scene.add(g); });
+const gentePuesta = new Set();
+centro.gente.forEach(([x, z], i) => { const g = persona({ camisa: ROPA[(i * 2 + 1) % ROPA.length], pantalon: 0x39424e, pelo: [0x2a1d14, 0x6b4526, 0xb9b4ac][i] }); g.position.set(x, RELIEVE(x, z), z); g.rotation.y = i * 2; scene.add(g); gentePuesta.add(g); });
 function moverVecinos(dt) {
   for (const v of vecinos) {
     let a = v.c.p[v.i], b = v.c.p[v.i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -647,7 +658,7 @@ function moverVecinos(dt) {
     a = v.c.p[v.i]; b = v.c.p[v.i + 1]; L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, lado = v.dir * (v.c.ancho / 2 - 0.8);
     const x = a[0] + (b[0] - a[0]) * v.s - uz * lado, z = a[1] + (b[1] - a[1]) * v.s + ux * lado;
-    v.g.position.set(x, 0, z); v.g.rotation.y = Math.atan2(ux * v.dir, uz * v.dir);
+    v.g.position.set(x, RELIEVE(x, z), z); v.g.rotation.y = Math.atan2(ux * v.dir, uz * v.dir);
     const d = Math.hypot(x - jugador.position.x, z - jugador.position.z);
     v.g.visible = d < 220;
     if (v.g.visible) andar(v.g, v.fase += dt * 6, 0.6);
@@ -702,7 +713,7 @@ const chispas = [];
 function cohetes() {
   for (let k = 0; k < 14; k++) setTimeout(() => {
     const n = 90, p = new Float32Array(n * 3), v = [];
-    const cx = jugador.position.x + (Math.random() - 0.5) * 30 - Math.sin(camAng) * -30, cz = jugador.position.z + (Math.random() - 0.5) * 30 + Math.cos(camAng) * 30, cy = 14 + Math.random() * 8;
+    const suelo_ = jugador.position.y, cx = jugador.position.x + (Math.random() - 0.5) * 30 - Math.sin(camAng) * -30, cz = jugador.position.z + (Math.random() - 0.5) * 30 + Math.cos(camAng) * 30, cy = suelo_ + 14 + Math.random() * 8;
     for (let i = 0; i < n; i++) {
       p.set([cx, cy, cz], i * 3);
       const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1), s = 6 + Math.random() * 3;
@@ -905,7 +916,7 @@ function cuadro(ahora) {
     if (jugando) tiempo += dt;
     for (const u of uvas) {
       if (u.cogida) continue;
-      u.m.rotation.y += dt * 1.6; u.m.position.y = 1.6 + Math.sin(ahora / 350) * 0.2;
+      u.m.rotation.y += dt * 1.6; u.m.position.y = RELIEVE(u.s.x, u.s.z) + 1.6 + Math.sin(ahora / 350) * 0.2;
       if (Math.hypot(u.s.x - jugador.position.x, u.s.z - jugador.position.z) < 2.6) {
         u.cogida = true; u.m.visible = false; cogidas++;
         nota(660 + cogidas * 40, 0.25); nota(990 + cogidas * 50, 0.35, 0.1);
@@ -918,7 +929,8 @@ function cuadro(ahora) {
   moverVecinos(dt); moverChispas(dt);
 
   // cámara: se acerca si una casa se interpone
-  const p = jugador.position;
+  const p = jugador.position, hs = RELIEVE(p.x, p.z);
+  p.y = hs;
   let dist = 8.5, alto = 4.2 + camAlto;
   for (let d = 1.5; d <= 8.5; d += 0.5) if (ocupado(p.x - Math.sin(camAng) * d, p.z - Math.cos(camAng) * d)) {
     dist = Math.max(5, d - 0.7); alto = Math.max(alto, 10.5); break;
@@ -926,17 +938,42 @@ function cuadro(ahora) {
   objetivo.set(p.x - Math.sin(camAng) * dist, Math.max(2, alto), p.z - Math.cos(camAng) * dist);
   if (aerea) objetivo.set(p.x - Math.sin(camAng) * 150, 190 + camAlto * 8, p.z - Math.cos(camAng) * 150);
   if (modo === 'menu') { camAng += dt * 0.07; objetivo.set(p.x - Math.sin(camAng) * 46, 30, p.z - Math.cos(camAng) * 46); }
-  sol.position.set(p.x - 40, 60, p.z + 25); sol.target.position.set(p.x, 0, p.z);
-  estrellas.position.set(p.x, 0, p.z); luna.position.set(p.x + 220, 230, p.z - 420);
+  objetivo.y += hs;
+  if (!aerea) objetivo.y = Math.max(objetivo.y, RELIEVE(objetivo.x, objetivo.z) + 2);
+  sol.position.set(p.x - 40, hs + 60, p.z + 25); sol.target.position.set(p.x, hs, p.z);
+  estrellas.position.set(p.x, hs, p.z); luna.position.set(p.x + 220, hs + 230, p.z - 420);
   const bajoTecho = !aerea && modo !== 'menu' && centro.dentro(p.x, p.z);
-  if (bajoTecho) { const [cx, cz] = centro.camara(p.x, p.z, camAng); objetivo.set(cx, 2.9, cz); camera.position.copy(objetivo); }
+  if (bajoTecho) { const [cx, cz] = centro.camara(p.x, p.z, camAng); objetivo.set(cx, RELIEVE(cx, cz) + 2.9, cz); camera.position.copy(objetivo); }
   camera.position.lerp(objetivo, Math.min(1, dt * 7));
-  camera.lookAt(p.x, bajoTecho ? 1.7 : 2, p.z);
+  camera.lookAt(p.x, hs + (bajoTecho ? 1.7 : 2), p.z);
 
   for (const c of carteles) c.material.opacity = Math.max(0, Math.min(1, (Math.hypot(c.position.x - p.x, c.position.z - p.z) - 14) / 14));
   if (++cont % 6 === 0) { mini(); nombreCalle(); if (modo === 'juego') marcador(); }
   renderer.render(scene, camera);
   requestAnimationFrame(cuadro);
+}
+
+// ---------- cuestas: todo lo fijo se apoya en la altura real del terreno ----------
+{
+  const moviles = new Set([jugador, estrellas, luna, ...uvas.map(u => u.m), ...vecinos.map(v => v.g), ...gentePuesta]);
+  const M4 = new THREE.Matrix4(), hechas = new Set();
+  for (const o of scene.children) {
+    if (moviles.has(o) || o.isLight || o === sol.target) continue;
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M4); const e = M4.elements; e[13] += RELIEVE(e[12], e[14]); o.setMatrixAt(i, M4); }
+      o.instanceMatrix.needsUpdate = true;
+    } else if ((o.isMesh || o.isPoints) && !o.position.lengthSq() && !o.rotation.x && !o.rotation.y) {
+      if (hechas.has(o.geometry)) continue;
+      hechas.add(o.geometry);
+      const a = o.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) + RELIEVE(a.getX(i), a.getZ(i)));
+      a.needsUpdate = true; o.geometry.computeBoundingSphere();
+      if (o.isMesh && o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+    } else if (o.isGroup) { // ayuntamiento, iglesia…: una sola altura, la de su centro
+      const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+      if (isFinite(c.x)) o.position.y += RELIEVE(c.x, c.z) - 0.1;
+    } else o.position.y += RELIEVE(o.position.x, o.position.z);
+  }
 }
 
 // conservar la partida si la página se actualiza
@@ -948,7 +985,7 @@ function arrancar(d) {
     uvas.forEach((u, i) => { u.cogida = d.c[i]; u.m.visible = !u.cogida && d.modo === 'juego'; });
     cogidas = d.c.filter(Boolean).length; if (d.enBici) cambiarBici();
   }
-  camera.position.set(jugador.position.x, 30, jugador.position.z + 46);
+  camera.position.set(jugador.position.x, RELIEVE(jugador.position.x, jugador.position.z) + 30, jugador.position.z + 46);
   requestAnimationFrame(cuadro);
 }
 { const hora = new Date().getHours(); if (hora >= 18 || hora < 8) ponerNoche(true); }
