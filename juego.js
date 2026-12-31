@@ -58,7 +58,7 @@ for (const [tipo, plano, plantas, tejado, ref] of M.b) {
   const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
   const e = { tipo, r, cx, cz, area, ref, tejado, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
   e.plantas = plantas || (tipo === 3 ? 2 : rnd() < 0.3 ? 1 : 2);
-  e.h = tipo === 1 ? 11 : tipo === 2 ? 8 : tipo === 3 ? Math.max(5, e.plantas * 3) : 0.35 + e.plantas * 2.85;
+  e.h = tipo === 1 ? 11 : tipo === 2 ? 8 : tipo === 4 ? 8 : tipo === 3 ? Math.max(5, e.plantas * 3) : 0.35 + e.plantas * 2.85;
   if (tipo === 1) iglesia = e; if (tipo === 2) ayunto = e;
   edificios.push(e);
 }
@@ -147,7 +147,7 @@ const tiendas = [];
 (M.c || []).forEach(([nombre, x, z], n) => {
   let mejor = null, nota_ = 1e9;
   for (const e of edificios) {
-    if (e.tipo === 1 || e.tipo === 2 || x < e.x0 - 60 || x > e.x1 + 60 || z < e.z0 - 60 || z > e.z1 + 60) continue;
+    if (e.tipo === 1 || e.tipo === 2 || e.tipo === 4 || x < e.x0 - 60 || x > e.x1 + 60 || z < e.z0 - 60 || z > e.z1 + 60) continue;
     for (const c of e.caras) {
       if (!c || !c.calle || c.L < 3.2) continue;
       const w = Math.min(4.4, c.L - 0.3), dx = x - c.p[0], dz = z - c.p[1];
@@ -169,11 +169,66 @@ const tiendas = [];
   tiendas.push({ nombre, x: px, z: pz, ox: c.ox, oz: c.oz });
 });
 
+// ---------- centro comercial (2 plantas; los comercios van dentro) ----------
+const DENTRO = ['Goancarla Pizzas', 'Mi Pequeña Rancón', 'Farratería'];
+const usados = [];
+function centroComercial(ed) {
+  const t = trozo(ed.cx, ed.cz), h = ed.h;
+  for (const c of ed.caras) {
+    if (!c || c.base >= h - 0.3) continue;
+    const { p, q, L, ux, uz, ox, oz, base } = c;
+    quad(t, [p[0], base, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], base, q[1]], 0xe6d2ae, 'revoco');
+    if (base) continue;
+    const paño = (u0, u1, y0, y1, color, sep, mat) => {
+      const a = [p[0] + ux * u0 + ox * sep, p[1] + uz * u0 + oz * sep], b = [p[0] + ux * u1 + ox * sep, p[1] + uz * u1 + oz * sep];
+      quad(t, [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], color, mat);
+    };
+    paño(0, L, 3.65, 4.15, 0x8a3b22, 0.06);
+    paño(0, L, h - 0.35, h, 0x8a3b22, 0.06);
+    const n = Math.max(1, Math.floor(L / 4.2));
+    for (let k = 0; k < n; k++) {
+      const u = (k + 0.5) * L / n;
+      paño(u - 1.7, u + 1.7, 0.15, 3.1, 0x2f363c, 0.05);
+      paño(u - 1.55, u + 1.55, 0.3, 2.95, 0x6f93aa, 0.09, k % 3 === 1 ? 'cristal' : 'cristalLuz');
+      paño(u - 0.04, u + 0.04, 0.3, 2.95, 0x2f363c, 0.12);
+      paño(u - 1.2, u + 1.2, 4.9, 6.6, 0xfbf7ee, 0.05);
+      paño(u - 1.05, u + 1.05, 5.05, 6.45, 0x5b7f96, 0.09, k % 2 ? 'cristal' : 'cristalLuz');
+    }
+  }
+  const anillo = ed.r.map(v => new THREE.Vector2(v[0], v[1]));
+  for (const f of THREE.ShapeUtils.triangulateShape(anillo, [])) tri(t, ...f.map(i => [anillo[i].x, h, anillo[i].y]), 0xb9bcbf);
+}
+// rótulo grande y panel de la entrada en las fachadas del centro que dan a la calle
+{
+  const caras = edificios.filter(e => e.tipo === 4).flatMap(e => e.caras.filter(c => c && !c.base && c.L > 12));
+  caras.sort((a, b) => b.L - a.L);
+  const tabla = (() => {
+    const cv = document.createElement('canvas'); cv.width = 384; cv.height = 256;
+    const g = cv.getContext('2d'); g.fillStyle = '#14304d'; g.fillRect(0, 0, 384, 256);
+    g.fillStyle = '#ffd34d'; g.textAlign = 'center'; g.font = '800 34px Georgia,serif'; g.fillText('DENTRO', 192, 52);
+    g.fillStyle = '#fff'; g.font = '700 32px system-ui,sans-serif'; DENTRO.forEach((n, i) => g.fillText(n, 192, 112 + i * 52));
+    return new THREE.CanvasTexture(cv);
+  })();
+  const grande = rotulo('C.C. La Pocheca', 0x8a3b22);
+  const colocar = (c, u, y, w, h_, mapa) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h_), new THREE.MeshBasicMaterial({ map: mapa }));
+    m.position.set(c.p[0] + c.ux * u + c.ox * 0.25, y, c.p[1] + c.uz * u + c.oz * 0.25); m.rotation.y = Math.atan2(c.ox, c.oz); scene.add(m);
+    return m.position;
+  };
+  for (const c of caras.filter(c => c.calle).concat(caras.filter(c => !c.calle)).slice(0, 4)) {
+    colocar(c, c.L / 2, 7.15, Math.min(11, c.L - 1), Math.min(11, c.L - 1) * 80 / 512, grande);
+    const pos = colocar(c, c.L * 0.28, 1.9, 3, 2, tabla);
+    usados.push({ x: pos.x, z: pos.z, ox: c.ox, oz: c.oz });
+  }
+  if (usados.length) tiendas.push({ nombre: 'C.C. La Pocheca', ...usados[0] });
+}
+
 // ---------- fachadas y tejados ----------
 const mezcla = (a, b, f) => col.set(a).lerp(new THREE.Color(b), f).getHex();
 for (const ed of edificios) {
   const { tipo, r, cx, cz, area, h, plantas, caras } = ed;
   if (tipo === 1 || tipo === 2) continue;
+  if (tipo === 4) { centroComercial(ed); continue; }
   const t = trozo(cx, cz);
   let s = ed.ref || (rnd() * 9972 | 0) + 1; const az = () => (s = (s * 16807) % 2147483647) / 2147483647; az(); az();
   const pared = tipo === 3 ? 0xcfd2d4 : PAREDES[az() * PAREDES.length | 0];
@@ -239,6 +294,53 @@ for (const ed of edificios) {
     });
     tapa(dentro, h + alto, teja);
   } else tapa(anillo, h, teja);
+}
+
+// ---------- muros de los patios (según las parcelas) ----------
+const pared_ = (a, b) => { const e = { r: [a, b], x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[1], b[1]), z1: Math.max(a[1], b[1]) }; meter(e); };
+for (const [x1, z1, x2, z2, puerta, ref] of M.t || []) {
+  const a = [x1 / 10, z1 / 10], b = [x2 / 10, z2 / 10], t = trozo(a[0], a[1]);
+  const alto = 2 + (ref % 3) * 0.15, mat = ['revoco', 'revoco', 'ladrillo', 'piedra'][ref % 4];
+  const color = mat === 'ladrillo' ? 0xb86a48 : mat === 'piedra' ? 0xcbb894 : [0xf0e8d6, 0xe4cfa8, 0xd9b08a][ref % 3];
+  const banda = (y0, y1, col_, m_) => quad(t, [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], col_, m_);
+  if (puerta) {
+    banda(0, 2.1, [0x5a3b28, 0x2f4a3a, 0x3b4048][ref % 3]);
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * 0.05, nz = (b[0] - a[0]) / L * 0.05;
+    for (const s of [-1, 1]) for (let k = 1; k < 6; k++) {
+      const x = a[0] + (b[0] - a[0]) * k / 6 + nx * s, z = a[1] + (b[1] - a[1]) * k / 6 + nz * s, ex = (b[0] - a[0]) / L * 0.03, ez = (b[1] - a[1]) / L * 0.03;
+      quad(t, [x - ex, 0.1, z - ez], [x - ex, 2, z - ez], [x + ex, 2, z + ez], [x + ex, 0.1, z + ez], 0x1f1b18);
+    }
+  } else {
+    banda(0, alto, color, mat);
+    banda(alto, alto + 0.16, 0x9a4a30);
+  }
+  pared_(a, b);
+}
+
+// ---------- vallas de los parques ----------
+for (const [k, , plano] of M.a) {
+  if (k !== 'p') continue;
+  const r = pts(plano);
+  r.forEach((p, i) => {
+    const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (L < 1) return;
+    const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, t = trozo(p[0], p[1]);
+    // hueco de entrada en medio de los lados largos
+    for (const [u0, u1] of L > 9 ? [[0, L / 2 - 1.6], [L / 2 + 1.6, L]] : [[0, L]]) {
+      const punto_ = u => [p[0] + ux * u, p[1] + uz * u];
+      for (let u = u0; u < u1; u += 2.5) {
+        const fin = Math.min(u + 2.5, u1), m = punto_((u + fin) / 2);
+        if (cercaCalle(m[0], m[1], -0.4)) continue;
+        const a = punto_(u), b = punto_(fin);
+        for (const y of [0.25, 1.15]) quad(t, [a[0], y, a[1]], [a[0], y + 0.07, a[1]], [b[0], y + 0.07, b[1]], [b[0], y, b[1]], 0x244236);
+        for (let v = u; v <= fin; v += 0.3) {
+          const c = punto_(v), d = punto_(v + 0.05);
+          quad(t, [c[0], 0, c[1]], [c[0], 1.35, c[1]], [d[0], 1.35, d[1]], [d[0], 0, d[1]], 0x2e5243);
+        }
+        pared_(a, b);
+      }
+    }
+  });
 }
 
 // ---------- suelo, calles y zonas ----------
@@ -475,7 +577,7 @@ const yo = persona({ camisa: 0xf7f7f7, pantalon: 0x31476a }); jugador.add(yo);
   const cara = lienzo_(512, 256, g => {
     g.fillStyle = '#d9a37c'; g.fillRect(0, 0, 512, 256);
     punteado(g, 1400, 0, 0, 512, 256, 'rgba(150,90,60,.18)');
-    const c = 384;  // el frente de la esfera
+    const c = 128;  // el frente de la esfera (u = 0,25)
     for (const dx of [-28, 28]) {
       g.fillStyle = '#fff'; g.beginPath(); g.ellipse(c + dx, 118, 12, 7, 0, 0, 7); g.fill();
       g.fillStyle = '#4a2f1d'; g.beginPath(); g.arc(c + dx, 118, 5.5, 0, 7); g.fill();
