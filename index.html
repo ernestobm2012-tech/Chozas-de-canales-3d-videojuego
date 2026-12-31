@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Chozas de Canales 3D">
+<meta property="og:description" content="Pasea por el pueblo y coge las 12 uvas antes de las campanadas 🍇">
 <title>Chozas de Canales 3D</title>
 <meta name="claude:search" content="Videojuego 3D en el navegador ambientado en Chozas de Canales (Toledo), con las calles y edificios reales del pueblo. Recorres el pueblo a pie o en bici y recoges las 12 uvas antes de las campanadas.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
@@ -25,6 +28,7 @@ canvas{display:block}
 #bnoche{top:calc(110px + env(safe-area-inset-top))}
 #bnota{top:calc(164px + env(safe-area-inset-top))}
 .arriba.on{background:#ffd23f}
+input#nombre{width:100%;box-sizing:border-box;border:2px solid #cbbfa8;border-radius:12px;padding:10px;font:inherit;font-size:16px;-webkit-user-select:text;user-select:text;touch-action:auto}
 textarea{width:100%;min-height:96px;border:2px solid #cbbfa8;border-radius:12px;padding:10px;font:inherit;font-size:16px;-webkit-user-select:text;user-select:text;touch-action:auto}
 #lista{margin-top:10px;font-size:13px;text-align:left;color:#445}
 #aviso{left:50%;transform:translateX(-50%);bottom:calc(170px + env(safe-area-inset-bottom));opacity:0;transition:opacity .35s;pointer-events:none;max-width:88vw;text-align:center;border-radius:16px}
@@ -68,10 +72,11 @@ textarea{width:100%;min-height:96px;border:2px solid #cbbfa8;border-radius:12px;
   <p>Muévete con la palanca (o las flechas). Arrastra por la pantalla para mirar. Con 🚲 vas en bici.</p>
   <button id="jugar">Buscar las uvas 🍇</button>
   <button class="sec" id="pasear">Solo pasear por el pueblo</button>
-  <small>Calles: © OpenStreetMap y Overture Maps (ODbL). Casas: © D. G. del Catastro. Tejados: ortofoto PNOA © IGN (CC BY 4.0). Cuestas: MDT05 © IGN (CC BY 4.0). Las fachadas son inventadas y los comercios llevan el nombre cambiado.</small>
+  <small>Calles: © OpenStreetMap y Overture Maps (ODbL). Casas: © D. G. del Catastro. Tejados: ortofoto PNOA © IGN (CC BY 4.0). Cuestas: MDT05 © IGN (CC BY 4.0). Las fachadas son inventadas y los comercios llevan el nombre cambiado. Se cuentan las visitas sin cookies.</small>
 </div></div>
 <div class="velo" id="fin" hidden><div class="caja">
   <h1>¡Feliz 2027! 🎆</h1><p id="resumen"></p>
+  <div id="marca" hidden><p id="marcaTexto"></p><input id="nombre" maxlength="24" placeholder="Tu nombre" autocomplete="off" hidden><button id="apuntar" hidden>Apuntarme</button></div>
   <button id="otra">Jugar otra vez</button><button class="sec" id="seguir">Seguir paseando</button>
 </div></div>
 
@@ -82,6 +87,7 @@ textarea{width:100%;min-height:96px;border:2px solid #cbbfa8;border-radius:12px;
 <script src="colegio.js"></script>
 <script src="plaza.js"></script>
 <script src="monumentos.js"></script>
+<script src="registro.js"></script>
 <script src="juego.js"></script>
 </body>
 </html>

@@ -712,7 +712,7 @@ function ganar() {
   marcador(); modo = 'fin'; let mejor = 0;
   try { mejor = +localStorage.getItem('chozas-mejor') || 0; if (!mejor || tiempo < mejor) localStorage.setItem('chozas-mejor', tiempo); } catch (e) {}
   $('resumen').textContent = `Las 12 uvas en ${reloj(tiempo)}. ` + (!mejor ? 'Primer récord del pueblo.' : tiempo < mejor ? `¡Nuevo récord! Antes: ${reloj(mejor)}.` : `Tu récord: ${reloj(mejor)}.`);
-  campanadas(); cohetes(); setTimeout(() => { if (modo === 'fin') $('fin').hidden = false; }, 4000);
+  REGISTRO.uvas(tiempo); campanadas(); cohetes(); setTimeout(() => { if (modo === 'fin') $('fin').hidden = false; }, 4000);
 }
 
 // ---------- fuegos artificiales ----------
@@ -743,7 +743,7 @@ function moverChispas(dt) {
 
 // ---------- mandos ----------
 const teclas = {};
-addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA') return; teclas[e.key.toLowerCase()] = 1; if (e.key.toLowerCase() === 'b') cambiarBici(); if (e.key.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return; teclas[e.key.toLowerCase()] = 1; if (e.key.toLowerCase() === 'b') cambiarBici(); if (e.key.startsWith('Arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { teclas[e.key.toLowerCase()] = 0; });
 const joy = { id: null, x: 0, y: 0 }, mirar = { id: null, x: 0, y: 0 };
 const lienzo = $('c');
