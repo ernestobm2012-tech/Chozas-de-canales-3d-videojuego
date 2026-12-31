@@ -13,22 +13,36 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 900);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const cielo = new THREE.HemisphereLight(0xdcefff, 0x8a7050, 0.75); scene.add(cielo);
-const sol = new THREE.DirectionalLight(0xfff1d0, 0.65); sol.position.set(-60, 90, 40); scene.add(sol);
+const sol = new THREE.DirectionalLight(0xfff1d0, 0.65); sol.position.set(-40, 60, 25); scene.add(sol);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024); sol.shadow.bias = -0.0015;
+Object.assign(sol.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 200 });
+scene.add(sol.target);
 
 // ---------- geometría por parcelas de 160 m ----------
 const CEL = 160, trozos = new Map();
 function trozo(x, z) {
   const k = Math.floor(x / CEL) + ',' + Math.floor(z / CEL);
-  if (!trozos.has(k)) trozos.set(k, { p: [], c: [] });
+  if (!trozos.has(k)) trozos.set(k, {});
   return trozos.get(k);
 }
 const col = new THREE.Color();
-function tri(t, a, b, c, color) {
+// metros que ocupa cada repetición del dibujo
+const ESCALA = { liso: 4, revoco: 3, ladrillo: 1.6, piedra: 2.4, teja: 2, asfalto: 5, acera: 2, tierra: 9 };
+function tri(t, a, b, c, color, mat = 'liso') {
   col.set(color);
-  t.p.push(...a, ...b, ...c);
-  for (let i = 0; i < 3; i++) t.c.push(col.r, col.g, col.b);
+  const d = t[mat] || (t[mat] = { p: [], c: [], u: [] });
+  d.p.push(...a, ...b, ...c);
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const h = Math.hypot(nx, nz), plano = Math.abs(ny) > h * 4, e = ESCALA[mat];
+  for (const q of [a, b, c]) {
+    d.c.push(col.r, col.g, col.b);
+    if (plano) d.u.push(q[0] / e, q[2] / e);
+    else d.u.push((q[0] * -nz + q[2] * nx) / (h || 1) / e, q[1] * (Math.abs(ny) > h * 0.3 ? 2.2 : 1) / e);
+  }
 }
-const quad = (t, a, b, c, d, color) => { tri(t, a, b, c, color); tri(t, a, c, d, color); };
+const quad = (t, a, b, c, d, color, mat) => { tri(t, a, b, c, color, mat); tri(t, a, c, d, color, mat); };
 
 // ---------- edificios ----------
 const PAREDES = [0xf2ead8, 0xe9d9b8, 0xd9a878, 0xc9825f, 0xf6f1e8, 0xe6c79a, 0xb96f52, 0xefe0c0];
@@ -42,16 +56,26 @@ for (const [tipo, plano] of M.b) {
   if (area < 0) r.reverse();
   cx /= r.length; cz /= r.length; area = Math.abs(area) / 2;
   const t = trozo(cx, cz);
-  let h = tipo === 3 ? 5.5 : tipo === 1 ? 11 : tipo === 2 ? 8 : (rnd() < 0.3 ? 3.4 : 5.8 + rnd() * 0.8);
-  const pared = tipo === 3 ? 0xcfd2d4 : tipo === 1 ? 0xc99a6b : tipo === 2 ? 0xf7f0e2 : PAREDES[rnd() * PAREDES.length | 0];
+  if (tipo === 1 || tipo === 2) {
+    const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
+    const m = { r, cx, cz, h: tipo === 1 ? 11 : 8, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    edificios.push(m); if (tipo === 1) iglesia = m; else ayunto = m;
+    continue;
+  }
+  let h = tipo === 3 ? 5.5 : (rnd() < 0.3 ? 3.4 : 5.8 + rnd() * 0.8);
+  const pared = tipo === 3 ? 0xcfd2d4 : PAREDES[rnd() * PAREDES.length | 0];
   const teja = tipo === 3 ? 0x9aa0a6 : TEJAS[rnd() * TEJAS.length | 0];
   const puertaEn = rnd() * r.length | 0;
+  const az_ = rnd(), material = tipo === 3 ? 'liso' : az_ < 0.55 ? 'revoco' : az_ < 0.82 ? 'ladrillo' : 'piedra';
+  const tono = material === 'ladrillo' ? [0xc4704a, 0xb05f40, 0xcf8660][rnd() * 3 | 0] : material === 'piedra' ? [0xd8c6a4, 0xc9b690][rnd() * 2 | 0] : pared;
+  const marco = [0xfbf7ee, 0x6b4a32, 0xfbf7ee, 0x3f5f46][rnd() * 4 | 0], portal = [0x6b4128, 0x3f5f46, 0x7a2f28, 0x2f4a63][rnd() * 4 | 0];
   r.forEach((p, i) => {
     const q = r[(i + 1) % r.length];
     const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
     if (L < 0.05) return;
-    quad(t, [p[0], 0, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], 0, q[1]], pared);
-    quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74);
+    quad(t, [p[0], 0, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], 0, q[1]], tono, material);
+    quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74, 'piedra');
+    quad(t, [p[0], h - 0.22, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], h - 0.22, q[1]], 0x8e5a40);
     // ventanas y puerta pegadas a la fachada
     const ux = dx / L, uz = dz / L, nx = uz * 0.09, nz = -ux * 0.09;
     const hueco = (u, ancho, y0, y1, color, sep) => {
@@ -63,23 +87,24 @@ for (const [tipo, plano] of M.b) {
     for (let k = 0; k < n; k++) {
       const u = (k + 0.5) * L / n;
       const puerta = i === puertaEn && k === 0;
-      if (puerta) { hueco(u, 1.5, 0, 2.5, 0xf4efe4, 1); hueco(u, 1.2, 0, 2.3, 0x6b4128, 2); }
-      else { hueco(u, 1.35, 1.05, 2.45, 0xfbf7ee, 1); hueco(u, 1.1, 1.17, 2.33, 0x4d6c80, 2); }
-      if (h > 5) { hueco(u, 1.35, 3.65, 4.95, 0xfbf7ee, 1); hueco(u, 1.1, 3.77, 4.83, 0x4d6c80, 2); }
+      if (puerta) { hueco(u, 1.5, 0, 2.5, 0xf4efe4, 1); hueco(u, 1.2, 0, 2.3, portal, 2); hueco(u, 0.05, 0, 2.3, 0x1d1712, 3); }
+      else { hueco(u, 1.35, 1.05, 2.45, marco, 1); hueco(u, 1.1, 1.17, 2.33, 0x5b7f96, 2); hueco(u, 0.07, 1.17, 2.33, marco, 3); hueco(u, 1.5, 0.95, 1.07, 0xd8d0c0, 3); }
+      if (h > 5) { hueco(u, 1.35, 3.65, 4.95, marco, 1); hueco(u, 1.1, 3.77, 4.83, 0x5b7f96, 2); hueco(u, 0.07, 3.77, 4.83, marco, 3); if (k % 2 === 0) { hueco(u, 2, 3.5, 3.65, 0x9c9488, 3); for (let b = -0.9; b <= 0.91; b += 0.3) hueco(u + b, 0.05, 3.65, 4.4, 0x222222, 4); hueco(u, 1.9, 4.38, 4.45, 0x222222, 4); } }
     }
   });
   // tejado
   const anillo = r.map(p => new THREE.Vector2(p[0], p[1]));
+  const mTejado = tipo === 3 ? 'liso' : 'teja';
   const tapa = (lista, y, color) => {
     for (const f of THREE.ShapeUtils.triangulateShape(lista, []))
-      tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), color);
+      tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), color, mTejado);
   };
   if (tipo !== 3 && area < 420 && r.length <= 10) {
     const dentro = anillo.map(v => new THREE.Vector2(v.x + (cx - v.x) * 0.62, v.y + (cz - v.y) * 0.62));
     const alto = Math.min(2.2, Math.sqrt(area) * 0.18);
     anillo.forEach((v, i) => {
       const j = (i + 1) % anillo.length;
-      quad(t, [v.x, h, v.y], [dentro[i].x, h + alto, dentro[i].y], [dentro[j].x, h + alto, dentro[j].y], [anillo[j].x, h, anillo[j].y], i % 2 ? teja : 0xaa4e30);
+      quad(t, [v.x, h, v.y], [dentro[i].x, h + alto, dentro[i].y], [dentro[j].x, h + alto, dentro[j].y], [anillo[j].x, h, anillo[j].y], i % 2 ? teja : 0xaa4e30, 'teja');
     });
     tapa(dentro, h + alto, teja);
   } else tapa(anillo, h, teja);
@@ -88,8 +113,6 @@ for (const [tipo, plano] of M.b) {
   for (const p of r) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
   const e = { r, x0, x1, z0, z1, cx, cz, h };
   edificios.push(e);
-  if (tipo === 1) iglesia = e;
-  if (tipo === 2) ayunto = e;
 }
 
 // rejilla para choques
@@ -131,7 +154,13 @@ function chocar(pos, radio) {
 }
 
 // ---------- suelo, calles y zonas ----------
-const suelo = new THREE.Mesh(new THREE.PlaneGeometry(4200, 3600), new THREE.MeshLambertMaterial({ color: 0xcdb98a }));
+const granoSuelo = document.createElement('canvas'); granoSuelo.width = granoSuelo.height = 256;
+{ const g = granoSuelo.getContext('2d'); g.fillStyle = '#c9b584'; g.fillRect(0, 0, 256, 256);
+  const tonos = ['#bda770', '#d3c193', '#a9a262', '#c2ae7c', '#97955a'];
+  for (let i = 0; i < 2600; i++) { g.fillStyle = tonos[rnd() * tonos.length | 0]; g.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 5, 2 + rnd() * 5); } }
+const texSuelo = new THREE.CanvasTexture(granoSuelo); texSuelo.wrapS = texSuelo.wrapT = THREE.RepeatWrapping; texSuelo.repeat.set(300, 260);
+const suelo = new THREE.Mesh(new THREE.PlaneGeometry(4200, 3600), new THREE.MeshLambertMaterial({ map: texSuelo }));
+suelo.receiveShadow = true;
 suelo.rotation.x = -Math.PI / 2; suelo.position.y = -0.06; scene.add(suelo);
 const COLZONA = { p: 0x86b05a, d: 0xc56b47, z: 0xd8d0c0, c: 0xbfa66c, h: 0x9fae5e, y: 0xe2b873 };
 M.a.forEach(([k, , plano], n) => {
@@ -139,7 +168,7 @@ M.a.forEach(([k, , plano], n) => {
   const y = (k === 'c' || k === 'h') ? -0.03 : 0.01 + n * 0.0004;
   for (const f of THREE.ShapeUtils.triangulateShape(lista, [])) {
     const t = trozo(lista[f[0]].x, lista[f[0]].y);
-    tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), COLZONA[k]);
+    tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), COLZONA[k], k === 'z' ? 'acera' : 'tierra');
   }
 });
 const calles = M.r.map(([nombre, ancho, plano]) => ({ nombre, ancho, p: pts(plano) }));
@@ -149,22 +178,64 @@ calles.forEach((c, n) => {
   for (let i = 0; i + 1 < c.p.length; i++) {
     const [ax, az] = c.p[i], [bx, bz] = c.p[i + 1], L = Math.hypot(bx - ax, bz - az) || 1;
     const nx = -(bz - az) / L * w, nz = (bx - ax) / L * w, t = trozo(ax, az);
-    quad(t, [ax + nx, y, az + nz], [bx + nx, y, bz + nz], [bx - nx, y, bz - nz], [ax - nx, y, az - nz], color);
+    const firme = c.ancho < 4 ? 'tierra' : 'asfalto';
+    quad(t, [ax + nx, y, az + nz], [bx + nx, y, bz + nz], [bx - nx, y, bz - nz], [ax - nx, y, az - nz], color, firme);
+    if (c.ancho >= 4) {
+      const f = (w + 1.3) / w, ya = 0.012 + (n % 5) * 0.001;
+      quad(t, [ax + nx * f, ya, az + nz * f], [bx + nx * f, ya, bz + nz * f], [bx - nx * f, ya, bz - nz * f], [ax - nx * f, ya, az - nz * f], 0xd9cfc0, 'acera');
+    }
     for (const [px, pz] of [[ax, az], [bx, bz]])
       for (let k = 0; k < 8; k++) {
         const a = k * Math.PI / 4, b = a + Math.PI / 4;
-        tri(t, [px, y - 0.001, pz], [px + Math.cos(a) * w, y - 0.001, pz + Math.sin(a) * w], [px + Math.cos(b) * w, y - 0.001, pz + Math.sin(b) * w], color);
+        tri(t, [px, y - 0.001, pz], [px + Math.cos(a) * w, y - 0.001, pz + Math.sin(a) * w], [px + Math.cos(b) * w, y - 0.001, pz + Math.sin(b) * w], color, firme);
       }
   }
 });
 
-const matPueblo = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-for (const t of trozos.values()) {
+function dibujo(pintar) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); pintar(g);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+const gris = (a, b) => { const v = a + rnd() * (b - a) | 0; return `rgb(${v},${v},${v})`; };
+const motas = (g, n, min, max, t) => { for (let i = 0; i < n; i++) { g.fillStyle = gris(min, max); g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * t, 1 + rnd() * t); } };
+const DIBUJOS = {
+  revoco: g => motas(g, 5200, 205, 255, 3),
+  ladrillo: g => {
+    g.fillStyle = '#e8e2da'; g.fillRect(0, 0, 256, 256);
+    for (let f = 0; f < 16; f++) for (let k = -1; k < 6; k++) { g.fillStyle = gris(170, 255); g.fillRect(k * 51.2 + (f % 2) * 25.6 + 2, f * 16 + 2, 47, 12); }
+  },
+  piedra: g => {
+    g.fillStyle = '#b9b4ac'; g.fillRect(0, 0, 256, 256);
+    for (let f = 0; f < 8; f++) { let x = -rnd() * 30; while (x < 256) { const w = 28 + rnd() * 42; g.fillStyle = gris(190, 255); g.fillRect(x + 2, f * 32 + 2 + rnd() * 3, w - 4, 27); x += w; } }
+    motas(g, 900, 150, 255, 2);
+  },
+  teja: g => {
+    for (let x = 0; x < 256; x += 32) {
+      const d = g.createLinearGradient(x, 0, x + 32, 0);
+      d.addColorStop(0, '#8d8d8d'); d.addColorStop(0.35, '#ffffff'); d.addColorStop(0.65, '#e4e4e4'); d.addColorStop(1, '#828282');
+      g.fillStyle = d; g.fillRect(x, 0, 32, 256);
+    }
+    for (let y = 0; y < 256; y += 42.67) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, y, 256, 5); }
+    motas(g, 500, 120, 230, 4);
+  },
+  asfalto: g => motas(g, 7000, 175, 255, 2),
+  acera: g => {
+    g.fillStyle = '#c4c0ba'; g.fillRect(0, 0, 256, 256);
+    for (let f = 0; f < 8; f++) for (let k = 0; k < 8; k++) { g.fillStyle = gris(220, 255); g.fillRect(k * 32 + (f % 2) * 16 + 1, f * 32 + 1, 30, 30); }
+  },
+  tierra: g => motas(g, 3800, 185, 255, 5)
+};
+const materiales = { liso: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) };
+for (const k in DIBUJOS) materiales[k] = new THREE.MeshLambertMaterial({ map: dibujo(DIBUJOS[k]), vertexColors: true, side: THREE.DoubleSide });
+for (const t of trozos.values()) for (const k in t) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(t.c, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(t[k].p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(t[k].c, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(t[k].u, 2));
   g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, matPueblo));
+  const m = new THREE.Mesh(g, materiales[k]); m.receiveShadow = true; m.castShadow = k === 'revoco' || k === 'ladrillo' || k === 'piedra' || k === 'teja'; scene.add(m);
 }
 trozos.clear();
 
@@ -178,7 +249,7 @@ function cercaCalle(x, z, margen) {
   }));
 }
 const arboles = [];
-function arbol(x, z) { if (!ocupado(x, z) && !cercaCalle(x, z, 1.2)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
+function arbol(x, z) { if (Math.hypot(x - 7, z + 80) > 20 && !ocupado(x, z) && !cercaCalle(x, z, 1.2)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
 for (const [k, , plano] of M.a) {
   if (k !== 'p' && k !== 'z' && k !== 'h') continue;
   const r = pts(plano), xs = r.map(p => p[0]), zs = r.map(p => p[1]);
@@ -189,13 +260,14 @@ for (const [k, , plano] of M.a) {
 }
 for (let i = 0; i < 1600; i++) arbol((rnd() - 0.45) * 1700, (rnd() - 0.45) * 1400);
 const tronco = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 2.2, 5), new THREE.MeshLambertMaterial({ color: 0x7a5533 }), arboles.length);
-const copa = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 0), new THREE.MeshLambertMaterial({ color: 0x5f8a45, flatShading: true }), arboles.length);
+const copa = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshLambertMaterial({ color: 0x5f8a45, flatShading: true }), arboles.length);
 const mm = new THREE.Object3D();
 arboles.forEach(([x, z, s], i) => {
   mm.scale.set(s, s, s); mm.position.set(x, 1.1 * s, z); mm.updateMatrix(); tronco.setMatrixAt(i, mm.matrix);
   mm.position.y = 3.1 * s; mm.updateMatrix(); copa.setMatrixAt(i, mm.matrix);
 });
 tronco.frustumCulled = copa.frustumCulled = false;
+copa.castShadow = true;
 scene.add(tronco, copa);
 
 // ---------- farolas (solo luz pintada, para que vaya fluido en el móvil) ----------
@@ -238,25 +310,9 @@ const pieza = (geo, color, x, y, z, padre = scene) => {
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
   m.position.set(x, y, z); padre.add(m); return m;
 };
-if (iglesia) { // torre en el extremo oeste
-  const x = iglesia.x0 + 3.2, z = iglesia.cz;
-  pieza(new THREE.BoxGeometry(6, 22, 6), 0xb98a5e, x, 11, z);
-  for (const [dx, dz] of [[0, 3.02], [0, -3.02], [3.02, 0], [-3.02, 0]])
-    pieza(new THREE.BoxGeometry(dx ? 0.1 : 1.8, 3, dz ? 0.1 : 1.8), 0x3a2a20, x + dx, 18.5, z + dz);
-  pieza(new THREE.ConeGeometry(4.7, 6, 4), 0x99452c, x, 25, z).rotation.y = Math.PI / 4;
-  pieza(new THREE.BoxGeometry(0.25, 2.6, 0.25), 0x333333, x, 29, z);
-  pieza(new THREE.BoxGeometry(1.4, 0.25, 0.25), 0x333333, x, 29.5, z);
-  edificios.push({ r: [[x - 3, z - 3], [x + 3, z - 3], [x + 3, z + 3], [x - 3, z + 3]], x0: x - 3, x1: x + 3, z0: z - 3, z1: z + 3 });
-  meter(edificios[edificios.length - 1]);
-  cartel('Iglesia de Sta. María Magdalena', iglesia.cx, 15, iglesia.cz, 17);
-}
-if (ayunto) {
-  cartel('Ayuntamiento', ayunto.cx, ayunto.h + 5, ayunto.cz, 11);
-  [0xc8102e, 0x1f5fa8, 0xf7d046].forEach((c, i) => {
-    pieza(new THREE.CylinderGeometry(0.06, 0.06, 3, 5), 0x777777, ayunto.cx - 1.6 + i * 1.6, ayunto.h + 1.5, ayunto.cz);
-    pieza(new THREE.BoxGeometry(1.1, 0.7, 0.05), c, ayunto.cx - 1.05 + i * 1.6, ayunto.h + 2.6, ayunto.cz);
-  });
-}
+crearMonumentos(scene, M.a.filter(z => z[0] === 'z').map(z => pts(z[2])));
+if (iglesia) cartel('Iglesia de Sta. María Magdalena', 52, 17, 106, 17);
+if (ayunto) cartel('Ayuntamiento', ayunto.cx, 14, ayunto.cz, 11);
 // porterías del campo de fútbol
 for (const dx of [-45, 45]) {
   const g = new THREE.Group(); g.position.set(662 + dx, 0, 299); scene.add(g);
@@ -630,6 +686,7 @@ function cuadro(ahora) {
   objetivo.set(p.x - Math.sin(camAng) * dist, Math.max(2, alto), p.z - Math.cos(camAng) * dist);
   if (aerea) objetivo.set(p.x - Math.sin(camAng) * 150, 190 + camAlto * 8, p.z - Math.cos(camAng) * 150);
   if (modo === 'menu') { camAng += dt * 0.07; objetivo.set(p.x - Math.sin(camAng) * 46, 30, p.z - Math.cos(camAng) * 46); }
+  sol.position.set(p.x - 40, 60, p.z + 25); sol.target.position.set(p.x, 0, p.z);
   camera.position.lerp(objetivo, Math.min(1, dt * 7));
   camera.lookAt(p.x, 2, p.z);
 

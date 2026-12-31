@@ -6,6 +6,7 @@ Videojuego en el navegador ambientado en Chozas de Canales (Toledo), con las cal
 - `index.html`: pantalla, menús y estilos.
 - `juego.js`: el juego (three.js r128, sin compilación).
 - `mapa.js`: calles, edificios y zonas del pueblo.
+- `monumentos.js`: ayuntamiento e iglesia modelados a mano sobre su planta real.
 
 ## Probarlo
 Abre `index.html` con un servidor local, por ejemplo `python3 -m http.server`, y entra en http://localhost:8000.
