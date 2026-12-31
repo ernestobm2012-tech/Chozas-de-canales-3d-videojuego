@@ -183,11 +183,13 @@ for (const ed of edificios) {
   const tono = material === 'ladrillo' ? [0xc4704a, 0xb05f40, 0xcf8660][az() * 3 | 0] : material === 'piedra' ? [0xd8c6a4, 0xc9b690][az() * 2 | 0] : pared;
   const marco = [0xfbf7ee, 0x6b4a32, 0xfbf7ee, 0x3f5f46][az() * 4 | 0], portal = [0x6b4128, 0x3f5f46, 0x7a2f28, 0x2f4a63][az() * 4 | 0];
   let puerta = false;
+  // los chalets de la zona de Rumanía y Valladolid: ladrillo anaranjado, garaje blanco y tejadillo
+  const barrio = tipo === 0 && cx < -60 && cz > 320;
   for (const c of caras) {
     if (!c || c.base >= h - 0.3) continue;   // pared pegada a otra casa: no se ve
     const { p, q, L, ux, uz, base } = c;
-    quad(t, [p[0], base, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], base, q[1]], tono, material);
-    if (!base) quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74, 'piedra');
+    quad(t, [p[0], base, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], base, q[1]], barrio ? 0xffa878 : tono, barrio ? 'ladrillo' : material);
+    if (!base && !barrio) quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74, 'piedra');
     quad(t, [p[0], h - 0.22, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], h - 0.22, q[1]], 0x8e5a40);
     const hueco = (u, ancho, y0, y1, color, sep, mat) => {
       const ax = p[0] + ux * (u - ancho / 2) + c.ox * 0.04 * sep, a_ = p[1] + uz * (u - ancho / 2) + c.oz * 0.04 * sep;
@@ -211,7 +213,18 @@ for (const ed of edificios) {
         if (y + 2.4 < base || y + 2.5 > h) continue;
         if (!f && c.tiendas.some(s_ => Math.abs(s_.u - u) < s_.w / 2 + 0.8)) continue;
         if (!f && c.calle && !puerta) {
-          puerta = true; hueco(u, 1.5, 0, 2.5, 0xf4efe4, 1); hueco(u, 1.2, 0, 2.3, portal, 2); hueco(u, 0.05, 0, 2.3, 0x1d1712, 3); continue;
+          puerta = true; hueco(u, 1.5, 0, 2.5, 0xf4efe4, 1); hueco(u, 1.2, 0, 2.3, portal, 2); hueco(u, 0.05, 0, 2.3, 0x1d1712, 3);
+          if (barrio) { // tejadillo sobre la puerta
+            const x0 = p[0] + ux * (u - 1.1), z0 = p[1] + uz * (u - 1.1), x1 = p[0] + ux * (u + 1.1), z1 = p[1] + uz * (u + 1.1);
+            quad(t, [x0, 3, z0], [x1, 3, z1], [x1 + c.ox * 0.85, 2.55, z1 + c.oz * 0.85], [x0 + c.ox * 0.85, 2.55, z0 + c.oz * 0.85], 0xb4532f, 'teja');
+          }
+          continue;
+        }
+        if (barrio && !f && c.calle) { // garaje
+          const w = Math.min(2.5, L / n - 0.4);
+          hueco(u, w + 0.16, 0, 2.42, 0x8e5a40, 1); hueco(u, w, 0, 2.34, 0xf4f4f1, 2);
+          for (let y_ = 0.45; y_ < 2.3; y_ += 0.45) hueco(u, w, y_, y_ + 0.03, 0xc9cbc8, 3);
+          continue;
         }
         hueco(u, 1.35, y + 0.75, y + 2.15, marco, 1); hueco(u, 1.1, y + 0.87, y + 2.03, 0x5b7f96, 2, vidrio());
         if (!c.calle) continue;
@@ -269,6 +282,8 @@ const pieza = (geo, color, x, y, z, padre = scene) => {
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
   m.position.set(x, y, z); padre.add(m); return m;
 };
+const colegio = crearColegio({ scene, quad, trozo, meter, edificios, pieza });
+for (const [nombre, [x, z]] of colegio.entradas) tiendas.push({ nombre, x, z, ox: 0.998, oz: 0.068 });
 crearParques({ scene, quad, trozo, meter, pieza, cercaCalle, zonas: M.a.filter(z => z[0] === 'p' || z[0] === 'y').map(z => ({ r: pts(z[2]), juegos: z[0] === 'y' })) });
 tiendas.push({ nombre: 'C.C. La Pocheca', x: centro.entrada[0], z: centro.entrada[1], ox: -0.777, oz: -0.6295 });
 
@@ -309,6 +324,36 @@ calles.forEach((c, n) => {
       }
   }
 });
+
+// ---------- líneas de la calzada y pasos de cebra (en los cruces, como aproximación) ----------
+{
+  const raya = (ax, az, ux, uz, largo, ancho) => {
+    const nx = -uz * ancho / 2, nz = ux * ancho / 2, bx = ax + ux * largo, bz = az + uz * largo;
+    quad(trozo(ax, az), [ax + nx, 0.095, az + nz], [bx + nx, 0.095, bz + nz], [bx - nx, 0.095, bz - nz], [ax - nx, 0.095, az - nz], 0xe9e9e2, 'liso');
+  };
+  const cebra = (x, z, ux, uz, ancho) => { for (let k = -ancho / 2 + 0.5; k < ancho / 2 - 0.3; k += 1) raya(x - uz * k - ux * 1.4, z + ux * k - uz * 1.4, ux, uz, 2.8, 0.5); };
+  const nudos = new Map();
+  for (const c of calles) if (c.ancho >= 4) c.p.forEach((p, i) => {
+    const k = Math.round(p[0]) + ',' + Math.round(p[1]);
+    if (!nudos.has(k)) nudos.set(k, []);
+    for (const q of [c.p[i - 1], c.p[i + 1]]) if (q) nudos.get(k).push({ p, q, ancho: c.ancho });
+  });
+  const hechos = [[-147.3, 482]];
+  cebra(-147.3, 482, -0.068, 0.998, 6); // delante del colegio
+  for (const brazos of nudos.values()) {
+    if (brazos.length < 3) continue;
+    for (const { p, q, ancho } of brazos) {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 14) continue;
+      const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, x = p[0] + ux * 7, z = p[1] + uz * 7;
+      if (hechos.some(h => Math.hypot(h[0] - x, h[1] - z) < 12)) continue;
+      hechos.push([x, z]); cebra(x, z, ux, uz, ancho);
+    }
+  }
+  for (const c of calles) if (c.ancho >= 5) for (let i = 0; i + 1 < c.p.length; i++) {
+    const [ax, az] = c.p[i], dx = c.p[i + 1][0] - ax, dz = c.p[i + 1][1] - az, L = Math.hypot(dx, dz);
+    for (let d = 4; d < L - 4; d += 6) { const x = ax + dx * d / L, z = az + dz * d / L; if (!hechos.some(h => Math.hypot(h[0] - x, h[1] - z) < 4)) raya(x, z, dx / L, dz / L, 2.2, 0.14); }
+  }
+}
 
 function dibujo(pintar) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;
@@ -360,7 +405,7 @@ trozos.clear();
 
 // ---------- árboles ----------
 const arboles = [];
-function arbol(x, z) { if (Math.hypot(x - 7, z + 80) > 20 && !ocupado(x, z) && !cercaCalle(x, z, 1.2)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
+function arbol(x, z) { if (Math.hypot(x - 7, z + 80) > 20 && !ocupado(x, z) && !cercaCalle(x, z, 1.2) && !colegio.dentroParcela(x, z)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
 for (const [k, , plano] of M.a) {
   if (k !== 'p' && k !== 'z' && k !== 'h') continue;
   const r = pts(plano), xs = r.map(p => p[0]), zs = r.map(p => p[1]);
@@ -380,6 +425,40 @@ arboles.forEach(([x, z, s], i) => {
 tronco.frustumCulled = copa.frustumCulled = false;
 copa.castShadow = true;
 scene.add(tronco, copa);
+
+// ---------- la calle Rumanía: árboles de otoño en las aceras y coches aparcados ----------
+{
+  const sitiosArbol = [], coches = [];
+  for (const c of calles) {
+    if (c.nombre !== 'Calle Rumanía') continue;
+    for (let i = 0; i + 1 < c.p.length; i++) {
+      const [ax, az] = c.p[i], dx = c.p[i + 1][0] - ax, dz = c.p[i + 1][1] - az, L = Math.hypot(dx, dz);
+      for (let d = 5; d < L - 4; d += 6.5) for (const s_ of [-1, 1]) {
+        const k = Math.round(d / 6.5), x = ax + dx * d / L, z = az + dz * d / L, nx = -dz / L * s_, nz = dx / L * s_;
+        const r = c.ancho / 2;
+        if (k % 2 === 0 && !ocupado(x + nx * (r + 1), z + nz * (r + 1))) sitiosArbol.push([x + nx * (r + 1), z + nz * (r + 1), 0.7 + rnd() * 0.3]);
+        else if (k % 2 && rnd() < 0.7) coches.push([x + nx * (r - 0.9), z + nz * (r - 0.9), Math.atan2(dx, dz)]);
+      }
+    }
+  }
+  const o = new THREE.Object3D();
+  const poner = (geo, color, lista, pon) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }), lista.length);
+    lista.forEach((q, i) => { o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); pon(q); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (m.setColorAt && color === 0xffffff) m.setColorAt(i, col.set([0xf2f2f2, 0x2b2e33, 0xa8acb0, 0x8e2a2a, 0x2c4a78, 0x4a2c52][i % 6])); });
+    m.frustumCulled = false; m.castShadow = true; scene.add(m);
+  };
+  poner(new THREE.CylinderGeometry(0.12, 0.18, 2, 5), 0x6b5038, sitiosArbol, ([x, z, k]) => { o.position.set(x, k, z); o.scale.set(k, k, k); });
+  poner(new THREE.IcosahedronGeometry(1.4, 1), 0xb08452, sitiosArbol, ([x, z, k]) => { o.position.set(x, 2.7 * k, z); o.scale.set(k, k * 0.85, k); });
+  const local = (x, z, a, y, d) => { o.position.set(x + Math.sin(a) * d, y, z + Math.cos(a) * d); o.rotation.y = a; };
+  poner(new THREE.BoxGeometry(1.75, 0.6, 4.1), 0xffffff, coches, ([x, z, a]) => local(x, z, a, 0.62, 0));
+  poner(new THREE.BoxGeometry(1.6, 0.55, 2.1), 0x33414d, coches, ([x, z, a]) => local(x, z, a, 1.18, -0.25));
+  for (const [lado, d] of [[-0.82, 1.3], [0.82, 1.3], [-0.82, -1.3], [0.82, -1.3]])
+    poner(new THREE.BoxGeometry(0.22, 0.62, 0.62), 0x15161a, coches, ([x, z, a]) => { local(x, z, a, 0.31, d); o.position.x += Math.cos(a) * lado; o.position.z -= Math.sin(a) * lado; });
+  for (const [x, z, a] of coches) {
+    const p0 = [x - Math.sin(a) * 1.8, z - Math.cos(a) * 1.8], p1 = [x + Math.sin(a) * 1.8, z + Math.cos(a) * 1.8];
+    meter({ r: [p0, p1], x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), z0: Math.min(p0[1], p1[1]), z1: Math.max(p0[1], p1[1]) });
+  }
+}
 
 // ---------- farolas (solo luz pintada, para que vaya fluido en el móvil) ----------
 const farolas = [];
