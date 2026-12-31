@@ -28,7 +28,7 @@ function trozo(x, z) {
 }
 const col = new THREE.Color();
 // metros que ocupa cada repetición del dibujo
-const ESCALA = { liso: 4, revoco: 3, ladrillo: 1.6, piedra: 2.4, teja: 2, asfalto: 5, acera: 2, tierra: 9 };
+const ESCALA = { liso: 4, revoco: 3, ladrillo: 1.6, piedra: 2.4, teja: 2, asfalto: 5, acera: 2, tierra: 9, cristal: 4, cristalLuz: 4 };
 function tri(t, a, b, c, color, mat = 'liso') {
   col.set(color);
   const d = t[mat] || (t[mat] = { p: [], c: [], u: [] });
@@ -49,69 +49,17 @@ const PAREDES = [0xf2ead8, 0xe9d9b8, 0xd9a878, 0xc9825f, 0xf6f1e8, 0xe6c79a, 0xb
 const TEJAS = [0xb4532f, 0xa8492b, 0xc0623a, 0x99452c];
 const edificios = [];
 let iglesia = null, ayunto = null;
-for (const [tipo, plano] of M.b) {
-  let r = pts(plano);
+for (const [tipo, plano, plantas, tejado, ref] of M.b) {
+  const r = pts(plano);
   let area = 0, cx = 0, cz = 0;
   r.forEach((p, i) => { const q = r[(i + 1) % r.length]; area += p[0] * q[1] - q[0] * p[1]; cx += p[0]; cz += p[1]; });
   if (area < 0) r.reverse();
   cx /= r.length; cz /= r.length; area = Math.abs(area) / 2;
-  const t = trozo(cx, cz);
-  if (tipo === 1 || tipo === 2) {
-    const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
-    const m = { r, cx, cz, h: tipo === 1 ? 11 : 8, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
-    edificios.push(m); if (tipo === 1) iglesia = m; else ayunto = m;
-    continue;
-  }
-  let h = tipo === 3 ? 5.5 : (rnd() < 0.3 ? 3.4 : 5.8 + rnd() * 0.8);
-  const pared = tipo === 3 ? 0xcfd2d4 : PAREDES[rnd() * PAREDES.length | 0];
-  const teja = tipo === 3 ? 0x9aa0a6 : TEJAS[rnd() * TEJAS.length | 0];
-  const puertaEn = rnd() * r.length | 0;
-  const az_ = rnd(), material = tipo === 3 ? 'liso' : az_ < 0.55 ? 'revoco' : az_ < 0.82 ? 'ladrillo' : 'piedra';
-  const tono = material === 'ladrillo' ? [0xc4704a, 0xb05f40, 0xcf8660][rnd() * 3 | 0] : material === 'piedra' ? [0xd8c6a4, 0xc9b690][rnd() * 2 | 0] : pared;
-  const marco = [0xfbf7ee, 0x6b4a32, 0xfbf7ee, 0x3f5f46][rnd() * 4 | 0], portal = [0x6b4128, 0x3f5f46, 0x7a2f28, 0x2f4a63][rnd() * 4 | 0];
-  r.forEach((p, i) => {
-    const q = r[(i + 1) % r.length];
-    const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
-    if (L < 0.05) return;
-    quad(t, [p[0], 0, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], 0, q[1]], tono, material);
-    quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74, 'piedra');
-    quad(t, [p[0], h - 0.22, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], h - 0.22, q[1]], 0x8e5a40);
-    // ventanas y puerta pegadas a la fachada
-    const ux = dx / L, uz = dz / L, nx = uz * 0.09, nz = -ux * 0.09;
-    const hueco = (u, ancho, y0, y1, color, sep) => {
-      const ax = p[0] + ux * (u - ancho / 2) + nx * sep, az = p[1] + uz * (u - ancho / 2) + nz * sep;
-      const bx = ax + ux * ancho, bz = az + uz * ancho;
-      quad(t, [ax, y0, az], [ax, y1, az], [bx, y1, bz], [bx, y0, bz], color);
-    };
-    const n = Math.floor(L / 3.2);
-    for (let k = 0; k < n; k++) {
-      const u = (k + 0.5) * L / n;
-      const puerta = i === puertaEn && k === 0;
-      if (puerta) { hueco(u, 1.5, 0, 2.5, 0xf4efe4, 1); hueco(u, 1.2, 0, 2.3, portal, 2); hueco(u, 0.05, 0, 2.3, 0x1d1712, 3); }
-      else { hueco(u, 1.35, 1.05, 2.45, marco, 1); hueco(u, 1.1, 1.17, 2.33, 0x5b7f96, 2); hueco(u, 0.07, 1.17, 2.33, marco, 3); hueco(u, 1.5, 0.95, 1.07, 0xd8d0c0, 3); }
-      if (h > 5) { hueco(u, 1.35, 3.65, 4.95, marco, 1); hueco(u, 1.1, 3.77, 4.83, 0x5b7f96, 2); hueco(u, 0.07, 3.77, 4.83, marco, 3); if (k % 2 === 0) { hueco(u, 2, 3.5, 3.65, 0x9c9488, 3); for (let b = -0.9; b <= 0.91; b += 0.3) hueco(u + b, 0.05, 3.65, 4.4, 0x222222, 4); hueco(u, 1.9, 4.38, 4.45, 0x222222, 4); } }
-    }
-  });
-  // tejado
-  const anillo = r.map(p => new THREE.Vector2(p[0], p[1]));
-  const mTejado = tipo === 3 ? 'liso' : 'teja';
-  const tapa = (lista, y, color) => {
-    for (const f of THREE.ShapeUtils.triangulateShape(lista, []))
-      tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), color, mTejado);
-  };
-  if (tipo !== 3 && area < 420 && r.length <= 10) {
-    const dentro = anillo.map(v => new THREE.Vector2(v.x + (cx - v.x) * 0.62, v.y + (cz - v.y) * 0.62));
-    const alto = Math.min(2.2, Math.sqrt(area) * 0.18);
-    anillo.forEach((v, i) => {
-      const j = (i + 1) % anillo.length;
-      quad(t, [v.x, h, v.y], [dentro[i].x, h + alto, dentro[i].y], [dentro[j].x, h + alto, dentro[j].y], [anillo[j].x, h, anillo[j].y], i % 2 ? teja : 0xaa4e30, 'teja');
-    });
-    tapa(dentro, h + alto, teja);
-  } else tapa(anillo, h, teja);
-
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const p of r) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
-  const e = { r, x0, x1, z0, z1, cx, cz, h };
+  const xs = r.map(p => p[0]), zs = r.map(p => p[1]);
+  const e = { tipo, r, cx, cz, area, ref, tejado, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  e.plantas = plantas || (tipo === 3 ? 2 : rnd() < 0.3 ? 1 : 2);
+  e.h = tipo === 1 ? 11 : tipo === 2 ? 8 : tipo === 3 ? Math.max(5, e.plantas * 3) : 0.35 + e.plantas * 2.85;
+  if (tipo === 1) iglesia = e; if (tipo === 2) ayunto = e;
   edificios.push(e);
 }
 
@@ -153,6 +101,146 @@ function chocar(pos, radio) {
   }
 }
 
+// ---------- calles por rejilla (para saber qué fachada da a la calle) ----------
+const calles = M.r.map(([nombre, ancho, plano]) => ({ nombre, ancho, p: pts(plano) }));
+const tramos = new Map();
+for (const c of calles) for (let i = 0; i + 1 < c.p.length; i++) {
+  const [ax, az] = c.p[i], [bx, bz] = c.p[i + 1], m = 26;
+  for (let x = Math.floor((Math.min(ax, bx) - m) / REJ); x <= Math.floor((Math.max(ax, bx) + m) / REJ); x++)
+    for (let z = Math.floor((Math.min(az, bz) - m) / REJ); z <= Math.floor((Math.max(az, bz) + m) / REJ); z++) {
+      const k = x + ',' + z; if (!tramos.has(k)) tramos.set(k, []); tramos.get(k).push([ax, az, bx, bz, c.ancho]);
+    }
+}
+function cercaCalle(x, z, margen) {
+  return (tramos.get(Math.floor(x / REJ) + ',' + Math.floor(z / REJ)) || []).some(([ax, az, bx, bz, ancho]) => {
+    const dx = bx - ax, dz = bz - az;
+    const s = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - ax - dx * s, z - az - dz * s) < ancho / 2 + margen;
+  });
+}
+const alturaEn = (x, z, yo) => cerca(x, z).reduce((h, e) => e !== yo && x > e.x0 && x < e.x1 && z > e.z0 && z < e.z1 && dentroDe(e.r, x, z) ? Math.max(h, e.h) : h, 0);
+
+// cada tramo de fachada: qué tiene delante y si da a la calle
+for (const e of edificios) e.caras = e.r.map((p, i) => {
+  const q = e.r[(i + 1) % e.r.length], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz);
+  if (L < 0.05) return null;
+  const ux = dx / L, uz = dz / L, ox = uz, oz = -ux;
+  let base = 1e9;
+  for (const f of [0.2, 0.5, 0.8]) base = Math.min(base, alturaEn(p[0] + dx * f + ox * 0.3, p[1] + dz * f + oz * 0.3, e));
+  const calle = base === 0 && L > 2 && cercaCalle(p[0] + dx / 2 + ox * 3, p[1] + dz / 2 + oz * 3, 7);
+  return { p, q, L, ux, uz, ox, oz, base, calle, tiendas: [] };
+});
+
+// ---------- comercios (con el nombre cambiado) ----------
+const TOLDOS = [0xb8322a, 0x1f6b4f, 0x1f4f86, 0xc98512, 0x6b3b7a, 0x2b2f33];
+function rotulo(texto, color) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 80;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0'); g.fillRect(0, 0, 512, 80);
+  g.strokeStyle = '#f4e6c0'; g.lineWidth = 4; g.strokeRect(7, 7, 498, 66);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let s = 50; do { g.font = `800 ${s}px Georgia,serif`; s -= 2; } while (g.measureText(texto).width > 476);
+  g.fillText(texto, 256, 43);
+  return new THREE.CanvasTexture(cv);
+}
+const tiendas = [];
+(M.c || []).forEach(([nombre, x, z], n) => {
+  let mejor = null, nota_ = 1e9;
+  for (const e of edificios) {
+    if (e.tipo === 1 || e.tipo === 2 || x < e.x0 - 60 || x > e.x1 + 60 || z < e.z0 - 60 || z > e.z1 + 60) continue;
+    for (const c of e.caras) {
+      if (!c || !c.calle || c.L < 3.2) continue;
+      const w = Math.min(4.4, c.L - 0.3), dx = x - c.p[0], dz = z - c.p[1];
+      let u = Math.max(w / 2 + 0.1, Math.min(c.L - w / 2 - 0.1, dx * c.ux + dz * c.uz));
+      // no pisar otro comercio en la misma fachada
+      const libre = v => v - w / 2 >= 0 && v + w / 2 <= c.L && !c.tiendas.some(t => Math.abs(t.u - v) < (t.w + w) / 2 + 0.2);
+      if (!libre(u)) u = [u - w - 0.3, u + w + 0.3].find(libre);
+      if (u === undefined) continue;
+      const d = Math.hypot(c.p[0] + c.ux * u - x, c.p[1] + c.uz * u - z);
+      if (d < nota_) { nota_ = d; mejor = { c, u, w }; }
+    }
+  }
+  if (!mejor) return;
+  const { c, u, w } = mejor, color = TOLDOS[n % TOLDOS.length];
+  c.tiendas.push({ u, w, color });
+  const px = c.p[0] + c.ux * u + c.ox * 0.22, pz = c.p[1] + c.uz * u + c.oz * 0.22;
+  const sp = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 80 / 512 + 0.08), new THREE.MeshBasicMaterial({ map: rotulo(nombre, color) }));
+  sp.position.set(px, 2.95, pz); sp.rotation.y = Math.atan2(c.ox, c.oz); scene.add(sp);
+  tiendas.push({ nombre, x: px, z: pz, ox: c.ox, oz: c.oz });
+});
+
+// ---------- fachadas y tejados ----------
+const mezcla = (a, b, f) => col.set(a).lerp(new THREE.Color(b), f).getHex();
+for (const ed of edificios) {
+  const { tipo, r, cx, cz, area, h, plantas, caras } = ed;
+  if (tipo === 1 || tipo === 2) continue;
+  const t = trozo(cx, cz);
+  let s = ed.ref || (rnd() * 9972 | 0) + 1; const az = () => (s = (s * 16807) % 2147483647) / 2147483647; az(); az();
+  const pared = tipo === 3 ? 0xcfd2d4 : PAREDES[az() * PAREDES.length | 0];
+  const teja = tipo === 3 ? 0x9aa0a6 : ed.tejado != null ? mezcla(ed.tejado, TEJAS[az() * TEJAS.length | 0], 0.55) : TEJAS[az() * TEJAS.length | 0];
+  const az_ = az(), material = tipo === 3 ? 'liso' : az_ < 0.55 ? 'revoco' : az_ < 0.82 ? 'ladrillo' : 'piedra';
+  const tono = material === 'ladrillo' ? [0xc4704a, 0xb05f40, 0xcf8660][az() * 3 | 0] : material === 'piedra' ? [0xd8c6a4, 0xc9b690][az() * 2 | 0] : pared;
+  const marco = [0xfbf7ee, 0x6b4a32, 0xfbf7ee, 0x3f5f46][az() * 4 | 0], portal = [0x6b4128, 0x3f5f46, 0x7a2f28, 0x2f4a63][az() * 4 | 0];
+  let puerta = false;
+  for (const c of caras) {
+    if (!c || c.base >= h - 0.3) continue;   // pared pegada a otra casa: no se ve
+    const { p, q, L, ux, uz, base } = c;
+    quad(t, [p[0], base, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], base, q[1]], tono, material);
+    if (!base) quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74, 'piedra');
+    quad(t, [p[0], h - 0.22, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], h - 0.22, q[1]], 0x8e5a40);
+    const hueco = (u, ancho, y0, y1, color, sep, mat) => {
+      const ax = p[0] + ux * (u - ancho / 2) + c.ox * 0.04 * sep, a_ = p[1] + uz * (u - ancho / 2) + c.oz * 0.04 * sep;
+      const bx = ax + ux * ancho, bz = a_ + uz * ancho;
+      quad(t, [ax, y0, a_], [ax, y1, a_], [bx, y1, bz], [bx, y0, bz], color, mat);
+    };
+    const vidrio = () => az() < 0.34 ? 'cristalLuz' : 'cristal';
+    for (const s_ of c.tiendas) {
+      hueco(s_.u, s_.w, 0, 2.45, 0x2a2f33, 1);
+      hueco(s_.u - s_.w * 0.3, s_.w * 0.34, 0.6, 2.3, 0x88a9bd, 2, 'cristalLuz');
+      hueco(s_.u + s_.w * 0.3, s_.w * 0.34, 0.6, 2.3, 0x88a9bd, 2, 'cristalLuz');
+      hueco(s_.u, Math.min(1.1, s_.w * 0.24), 0, 2.3, 0x6f8fa3, 2, 'cristalLuz');
+      const x0 = p[0] + ux * (s_.u - s_.w / 2), z0 = p[1] + uz * (s_.u - s_.w / 2), x1 = x0 + ux * s_.w, z1 = z0 + uz * s_.w;
+      quad(t, [x0, 2.68, z0], [x1, 2.68, z1], [x1 + c.ox * 0.75, 2.42, z1 + c.oz * 0.75], [x0 + c.ox * 0.75, 2.42, z0 + c.oz * 0.75], s_.color);
+    }
+    const n = Math.floor(L / (c.calle ? 3.2 : 4.6));
+    for (let k = 0; k < n; k++) {
+      const u = (k + 0.5) * L / n;
+      for (let f = 0; f < plantas; f++) {
+        const y = 0.35 + f * 2.85;
+        if (y + 2.4 < base || y + 2.5 > h) continue;
+        if (!f && c.tiendas.some(s_ => Math.abs(s_.u - u) < s_.w / 2 + 0.8)) continue;
+        if (!f && c.calle && !puerta) {
+          puerta = true; hueco(u, 1.5, 0, 2.5, 0xf4efe4, 1); hueco(u, 1.2, 0, 2.3, portal, 2); hueco(u, 0.05, 0, 2.3, 0x1d1712, 3); continue;
+        }
+        hueco(u, 1.35, y + 0.75, y + 2.15, marco, 1); hueco(u, 1.1, y + 0.87, y + 2.03, 0x5b7f96, 2, vidrio());
+        if (!c.calle) continue;
+        hueco(u, 0.07, y + 0.87, y + 2.03, marco, 3); hueco(u, 1.5, y + 0.65, y + 0.77, 0xd8d0c0, 3);
+        if (f === 1 && k % 2 === 0) {
+          hueco(u, 2, y + 0.55, y + 0.7, 0x9c9488, 4);
+          for (let b = -0.9; b <= 0.91; b += 0.36) hueco(u + b, 0.05, y + 0.7, y + 1.45, 0x222222, 6);
+          hueco(u, 1.9, y + 1.43, y + 1.5, 0x222222, 6);
+        }
+      }
+    }
+  }
+  // tejado
+  const anillo = r.map(p => new THREE.Vector2(p[0], p[1]));
+  const mTejado = tipo === 3 ? 'liso' : 'teja';
+  const tapa = (lista, y, color) => {
+    for (const f of THREE.ShapeUtils.triangulateShape(lista, []))
+      tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), color, mTejado);
+  };
+  if (tipo !== 3 && area > 18 && area < 420 && r.length <= 10) {
+    const dentro = anillo.map(v => new THREE.Vector2(v.x + (cx - v.x) * 0.62, v.y + (cz - v.y) * 0.62));
+    const alto = Math.min(1.9, Math.sqrt(area) * 0.16), teja2 = mezcla(teja, 0x000000, 0.1);
+    anillo.forEach((v, i) => {
+      const j = (i + 1) % anillo.length;
+      quad(t, [v.x, h, v.y], [dentro[i].x, h + alto, dentro[i].y], [dentro[j].x, h + alto, dentro[j].y], [anillo[j].x, h, anillo[j].y], i % 2 ? teja : teja2, 'teja');
+    });
+    tapa(dentro, h + alto, teja);
+  } else tapa(anillo, h, teja);
+}
+
 // ---------- suelo, calles y zonas ----------
 const granoSuelo = document.createElement('canvas'); granoSuelo.width = granoSuelo.height = 256;
 { const g = granoSuelo.getContext('2d'); g.fillStyle = '#c9b584'; g.fillRect(0, 0, 256, 256);
@@ -171,7 +259,6 @@ M.a.forEach(([k, , plano], n) => {
     tri(t, ...f.map(i => [lista[i].x, y, lista[i].y]), COLZONA[k], k === 'z' ? 'acera' : 'tierra');
   }
 });
-const calles = M.r.map(([nombre, ancho, plano]) => ({ nombre, ancho, p: pts(plano) }));
 calles.forEach((c, n) => {
   const color = c.ancho < 4 ? 0xb0905f : c.ancho >= 7 ? 0x4c5056 : 0x6d6f73;
   const y = 0.04 + (c.ancho >= 7 ? 0.03 : c.ancho >= 4 ? 0.02 : 0) + (n % 7) * 0.001, w = c.ancho / 2;
@@ -228,6 +315,7 @@ const DIBUJOS = {
   tierra: g => motas(g, 3800, 185, 255, 5)
 };
 const materiales = { liso: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) };
+for (const k of ['cristal', 'cristalLuz']) materiales[k] = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 for (const k in DIBUJOS) materiales[k] = new THREE.MeshLambertMaterial({ map: dibujo(DIBUJOS[k]), vertexColors: true, side: THREE.DoubleSide });
 for (const t of trozos.values()) for (const k in t) {
   const g = new THREE.BufferGeometry();
@@ -240,14 +328,6 @@ for (const t of trozos.values()) for (const k in t) {
 trozos.clear();
 
 // ---------- árboles ----------
-function cercaCalle(x, z, margen) {
-  return calles.some(c => c.p.some((p, i) => {
-    if (!i) return false;
-    const a = c.p[i - 1], dx = p[0] - a[0], dz = p[1] - a[1];
-    const s = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - a[0] - dx * s, z - a[1] - dz * s) < c.ancho / 2 + margen;
-  }));
-}
 const arboles = [];
 function arbol(x, z) { if (Math.hypot(x - 7, z + 80) > 20 && !ocupado(x, z) && !cercaCalle(x, z, 1.2)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
 for (const [k, , plano] of M.a) {
@@ -387,13 +467,49 @@ function andar(g, fase, fuerza) {
   g.partes[0].rotation.x = a; g.partes[1].rotation.x = -a; g.partes[2].rotation.x = -a; g.partes[3].rotation.x = a;
 }
 const jugador = new THREE.Group(); scene.add(jugador);
-const yo = persona({ camisa: 0xf7f7f7, pantalon: 0x26303b, barba: 0x4a3426 }); jugador.add(yo);
+const yo = persona({ camisa: 0xf7f7f7, pantalon: 0x31476a }); jugador.add(yo);
 {
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
-  const g = cv.getContext('2d'); g.fillStyle = '#1483dc'; g.font = '900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EBM', 64, 34);
-  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true });
-  const pecho = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), mat); pecho.position.set(0.15, 1.38, 0.195); yo.add(pecho);
-  const espalda = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.22), mat); espalda.position.set(0, 1.34, -0.195); espalda.rotation.y = Math.PI; yo.add(espalda);
+  const lienzo_ = (w, h, f) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; f(cv.getContext('2d')); const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t; };
+  const punteado = (g, n, x, y, w, h, color) => { g.fillStyle = color; for (let i = 0; i < n; i++) g.fillRect(x + Math.random() * w, y + Math.random() * h, 2, 2); };
+  // cabeza con la cara pintada: calvo, cejas, bigote y perilla
+  const cara = lienzo_(512, 256, g => {
+    g.fillStyle = '#d9a37c'; g.fillRect(0, 0, 512, 256);
+    punteado(g, 1400, 0, 0, 512, 256, 'rgba(150,90,60,.18)');
+    const c = 384;  // el frente de la esfera
+    for (const dx of [-28, 28]) {
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(c + dx, 118, 12, 7, 0, 0, 7); g.fill();
+      g.fillStyle = '#4a2f1d'; g.beginPath(); g.arc(c + dx, 118, 5.5, 0, 7); g.fill();
+      g.strokeStyle = '#3a281c'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(c + dx - 14, 103); g.quadraticCurveTo(c + dx, 97, c + dx + 14, 103); g.stroke();
+    }
+    g.strokeStyle = '#b77b58'; g.lineWidth = 4; g.beginPath(); g.moveTo(c - 3, 120); g.quadraticCurveTo(c - 10, 145, c + 3, 147); g.stroke();
+    punteado(g, 1100, c - 62, 148, 124, 58, 'rgba(70,52,40,.33)');
+    g.fillStyle = '#3f2d20'; g.beginPath(); g.moveTo(c - 32, 164); g.quadraticCurveTo(c, 146, c + 32, 164); g.quadraticCurveTo(c, 158, c - 32, 164); g.fill();
+    g.fillRect(c - 31, 160, 7, 24); g.fillRect(c + 24, 160, 7, 24);
+    g.strokeStyle = '#8d4a3c'; g.lineWidth = 4; g.beginPath(); g.moveTo(c - 17, 168); g.quadraticCurveTo(c, 176, c + 17, 168); g.stroke();
+    g.fillStyle = '#3f2d20'; g.beginPath(); g.ellipse(c, 191, 27, 15, 0, 0, 7); g.fill();
+    punteado(g, 120, c - 26, 180, 52, 24, 'rgba(160,140,125,.55)');
+  });
+  const tejido = base => lienzo_(128, 128, g => { g.fillStyle = base; g.fillRect(0, 0, 128, 128); punteado(g, 900, 0, 0, 128, 128, 'rgba(0,0,0,.09)'); punteado(g, 400, 0, 0, 128, 128, 'rgba(255,255,255,.14)'); });
+  const con = (m, t) => { m.material.map = t; m.material.color.set(0xffffff); m.material.needsUpdate = true; };
+  const polo = tejido('#f6f6f3'), vaquero = tejido('#3a5276');
+  for (const m of yo.children) if (m.geometry) {
+    if (m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius > 0.2) con(m, cara);
+    else if (m.geometry.type === 'SphereGeometry') m.visible = false;
+    else if (m.geometry.type === 'BoxGeometry') con(m, polo);
+  }
+  yo.partes[0].children.concat(yo.partes[1].children).forEach((m, i) => { if (i % 2 === 0) con(m, vaquero); else m.material.color.set(0xeeeeee); });
+  yo.partes[2].children.concat(yo.partes[3].children).forEach((m, i) => { if (i % 2 === 0) con(m, polo); });
+  for (const dx of [-0.27, 0.27]) pieza(new THREE.SphereGeometry(0.055, 8, 8), 0xd0986f, dx, 1.86, 0, yo);
+  pieza(new THREE.ConeGeometry(0.04, 0.09, 6), 0xd29a73, 0, 1.845, 0.28, yo).rotation.x = Math.PI / 2;
+  pieza(new THREE.CylinderGeometry(0.11, 0.12, 0.12, 12), 0xd0986f, 0, 1.62, 0, yo);
+  // cuello del polo, tapeta con botones y cinturón
+  for (const dx of [-0.1, 0.1]) { const c = pieza(new THREE.BoxGeometry(0.19, 0.035, 0.14), 0xffffff, dx, 1.57, 0.17, yo); c.rotation.set(0.55, 0, dx > 0 ? 0.45 : -0.45); }
+  pieza(new THREE.BoxGeometry(0.07, 0.24, 0.012), 0xe2e2de, 0, 1.45, 0.195, yo);
+  for (const y of [1.53, 1.45, 1.37]) pieza(new THREE.SphereGeometry(0.012, 6, 6), 0x55606a, 0, y, 0.205, yo);
+  pieza(new THREE.BoxGeometry(0.68, 0.09, 0.4), 0x4a3020, 0, 0.87, 0, yo);
+  const mat = new THREE.MeshBasicMaterial({ map: lienzo_(128, 64, g => { g.fillStyle = '#1483dc'; g.font = '900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EBM', 64, 34); }), transparent: true });
+  const pecho = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.1), mat); pecho.position.set(0.17, 1.38, 0.197); yo.add(pecho);
+  const espalda = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.22), mat); espalda.position.set(0, 1.34, -0.197); espalda.rotation.y = Math.PI; yo.add(espalda);
 }
 const bici = new THREE.Group(); bici.visible = false; jugador.add(bici);
 const ruedas = [-0.65, 0.65].map(z => {
@@ -531,11 +647,26 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) lienzo.ad
 
 // ---------- noche, vista aérea y notas ----------
 let noche = false, aerea = false;
+const brillo = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d'), d = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  d.addColorStop(0, 'rgba(255,240,200,1)'); d.addColorStop(0.25, 'rgba(255,200,110,.5)'); d.addColorStop(1, 'rgba(255,180,80,0)');
+  g.fillStyle = d; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv);
+})();
+const puntos = (p, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const m = new THREE.Points(g, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
+const halos = puntos(farolas.flatMap(([x, z]) => [x, 3.9, z]), new THREE.PointsMaterial({ map: brillo, size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+const firmamento = [];
+for (let i = 0; i < 700; i++) { const a = rnd() * 6.283, e = 0.08 + rnd() * 1.4; firmamento.push(Math.cos(a) * Math.cos(e) * 600, Math.sin(e) * 600, Math.sin(a) * Math.cos(e) * 600); }
+const estrellas = puntos(firmamento, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false }));
+const luna = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo, color: 0xdfe8ff, fog: false }));
+luna.scale.set(70, 70, 1); luna.visible = false; scene.add(luna);
 function ponerNoche(n) {
   noche = n;
   scene.background.set(n ? 0x0e1a33 : 0x9fd0f0); scene.fog.color.set(n ? 0x131f38 : 0xb9d9ee);
-  cielo.intensity = n ? 0.5 : 0.75; cielo.color.set(n ? 0x7f98d0 : 0xdcefff); sol.intensity = n ? 0.15 : 0.65;
+  cielo.intensity = n ? 0.68 : 0.75; cielo.color.set(n ? 0x7f98d0 : 0xdcefff); sol.intensity = n ? 0.15 : 0.65;
   bombillas.material.color.set(n ? 0xffe2a0 : 0x8d8f8a); charcos.visible = n;
+  halos.visible = estrellas.visible = luna.visible = n;
+  materiales.cristalLuz.emissive.set(n ? 0xd99a45 : 0x000000);
   $('bnoche').textContent = n ? '☀️' : '🌙';
 }
 function ponerAerea(a) {
@@ -687,6 +818,7 @@ function cuadro(ahora) {
   if (aerea) objetivo.set(p.x - Math.sin(camAng) * 150, 190 + camAlto * 8, p.z - Math.cos(camAng) * 150);
   if (modo === 'menu') { camAng += dt * 0.07; objetivo.set(p.x - Math.sin(camAng) * 46, 30, p.z - Math.cos(camAng) * 46); }
   sol.position.set(p.x - 40, 60, p.z + 25); sol.target.position.set(p.x, 0, p.z);
+  estrellas.position.set(p.x, 0, p.z); luna.position.set(p.x + 220, 230, p.z - 420);
   camera.position.lerp(objetivo, Math.min(1, dt * 7));
   camera.lookAt(p.x, 2, p.z);
 
@@ -708,5 +840,6 @@ function arrancar(d) {
   camera.position.set(jugador.position.x, 30, jugador.position.z + 46);
   requestAnimationFrame(cuadro);
 }
-window.__juego = { jugador, uvas, sitios, empezar, get estado() { return { modo, cogidas, tiempo, tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; }, mirarA(a) { camAng = a; } };
+{ const hora = new Date().getHours(); if (hora >= 18 || hora < 8) ponerNoche(true); }
+window.__juego = { tiendas, ponerNoche, jugador, uvas, sitios, empezar, get estado() { return { modo, cogidas, tiempo, tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; }, mirarA(a) { camAng = a; } };
 if (hot && hot.ready) hot.ready(arrancar); else arrancar((hot && hot.data) || null);
