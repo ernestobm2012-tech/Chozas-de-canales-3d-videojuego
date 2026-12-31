@@ -140,6 +140,8 @@ for (const e of edificios) e.caras = e.r.map((p, i) => {
   return { p, q, L, ux, uz, ox, oz, base, calle, tiendas: [] };
 });
 
+PLAZA.preparar(edificios);
+
 // ---------- comercios (con el nombre cambiado) ----------
 const TOLDOS = [0xb8322a, 0x1f6b4f, 0x1f4f86, 0xc98512, 0x6b3b7a, 0x2b2f33];
 function rotulo(texto, color) {
@@ -154,6 +156,7 @@ function rotulo(texto, color) {
 }
 const tiendas = [];
 (M.c || []).forEach(([nombre, x, z], n) => {
+  if (nombre === 'Bar Pilata' || nombre === 'Coja Rurel' || nombre === 'Formacia') return; // su rótulo va pintado en la fachada
   let mejor = null, nota_ = 1e9;
   for (const e of edificios) {
     if (e.tipo === 1 || e.tipo === 2 || e.tipo === 5 || x < e.x0 - 60 || x > e.x1 + 60 || z < e.z0 - 60 || z > e.z1 + 60) continue;
@@ -200,6 +203,7 @@ for (const ed of edificios) {
     quad(t, [p[0], base, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], base, q[1]], barrio ? 0xffa878 : tono, barrio ? 'ladrillo' : material);
     if (!base && !barrio) quad(t, [p[0], 0, p[1]], [p[0], 0.55, p[1]], [q[0], 0.55, q[1]], [q[0], 0, q[1]], 0x9c8a74, 'piedra');
     quad(t, [p[0], h - 0.22, p[1]], [p[0], h, p[1]], [q[0], h, q[1]], [q[0], h - 0.22, q[1]], 0x8e5a40);
+    if (c.propia) continue;   // fachada dibujada aparte (plaza.js)
     const hueco = (u, ancho, y0, y1, color, sep, mat) => {
       const ax = p[0] + ux * (u - ancho / 2) + c.ox * 0.04 * sep, a_ = p[1] + uz * (u - ancho / 2) + c.oz * 0.04 * sep;
       const bx = ax + ux * ancho, bz = a_ + uz * ancho;
@@ -293,8 +297,11 @@ const pieza = (geo, color, x, y, z, padre = scene) => {
 };
 const colegio = crearColegio({ scene, quad, trozo, meter, edificios, pieza });
 for (const [nombre, [x, z]] of colegio.entradas) tiendas.push({ nombre, x, z, ox: 0.998, oz: 0.068 });
-crearParques({ scene, quad, trozo, meter, pieza, cercaCalle, zonas: M.a.filter(z => z[0] === 'p' || z[0] === 'y').map(z => ({ r: pts(z[2]), juegos: z[0] === 'y' })) });
+crearParques({ scene, quad, trozo, meter, pieza, cercaCalle, zonas: M.a.filter(z => (z[0] === 'p' || z[0] === 'y') && !pts(z[2]).some(([x, zz]) => x > 15 && x < 65 && zz > -45 && zz < -5)).map(z => ({ r: pts(z[2]), juegos: z[0] === 'y' })) });
 tiendas.push({ nombre: 'C.C. La Pocheca', x: centro.entrada[0], z: centro.entrada[1], ox: -0.777, oz: -0.6295 });
+
+PLAZA.crear({ scene, quad, trozo, meter, pieza });
+for (const [nombre, x, z] of [['Bar Pilata', 29, -40], ['Coja Rurel', 20, -47], ['Formacia', 20, -31]]) tiendas.push({ nombre, x, z, ox: 0, oz: 1 });
 
 // ---------- suelo, calles y zonas ----------
 const granoSuelo = document.createElement('canvas'); granoSuelo.width = granoSuelo.height = 256;
@@ -355,13 +362,13 @@ calles.forEach((c, n) => {
     for (const { p, q, ancho } of brazos) {
       const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 14) continue;
       const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L, x = p[0] + ux * 7, z = p[1] + uz * 7;
-      if (hechos.some(h => Math.hypot(h[0] - x, h[1] - z) < 12)) continue;
+      if (PLAZA.sinCalzada(x, z) || hechos.some(h => Math.hypot(h[0] - x, h[1] - z) < 12)) continue;
       hechos.push([x, z]); cebra(x, z, ux, uz, ancho);
     }
   }
   for (const c of calles) if (c.ancho >= 5) for (let i = 0; i + 1 < c.p.length; i++) {
     const [ax, az] = c.p[i], dx = c.p[i + 1][0] - ax, dz = c.p[i + 1][1] - az, L = Math.hypot(dx, dz);
-    for (let d = 4; d < L - 4; d += 6) { const x = ax + dx * d / L, z = az + dz * d / L; if (!hechos.some(h => Math.hypot(h[0] - x, h[1] - z) < 4)) raya(x, z, dx / L, dz / L, 2.2, 0.14); }
+    for (let d = 4; d < L - 4; d += 6) { const x = ax + dx * d / L, z = az + dz * d / L; if (!PLAZA.sinCalzada(x, z) && !hechos.some(h => Math.hypot(h[0] - x, h[1] - z) < 4)) raya(x, z, dx / L, dz / L, 2.2, 0.14); }
   }
 }
 
@@ -415,7 +422,7 @@ trozos.clear();
 
 // ---------- árboles ----------
 const arboles = [];
-function arbol(x, z) { if (Math.hypot(x - 7, z + 80) > 20 && !ocupado(x, z) && !cercaCalle(x, z, 1.2) && !colegio.dentroParcela(x, z)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
+function arbol(x, z) { if (Math.hypot(x - 7, z + 80) > 20 && !ocupado(x, z) && !cercaCalle(x, z, 1.2) && !colegio.dentroParcela(x, z) && !PLAZA.ocupaPlaza(x, z)) arboles.push([x, z, 0.55 + rnd() * 0.4]); }
 for (const [k, , plano] of M.a) {
   if (k !== 'p' && k !== 'z' && k !== 'h') continue;
   const r = pts(plano), xs = r.map(p => p[0]), zs = r.map(p => p[1]);
@@ -479,7 +486,7 @@ for (const c of calles) {
     const [ax, az] = c.p[i], dx = c.p[i + 1][0] - ax, dz = c.p[i + 1][1] - az, L = Math.hypot(dx, dz);
     for (; resto < L; resto += 28) {
       const x = ax + dx * resto / L - dz / L * (c.ancho / 2 + 0.2), z = az + dz * resto / L + dx / L * (c.ancho / 2 + 0.2);
-      if (!ocupado(x, z) && !farolas.some(f => Math.hypot(f[0] - x, f[1] - z) < 14)) farolas.push([x, z]);
+      if (!ocupado(x, z) && !PLAZA.ocupaPlaza(x, z) && !farolas.some(f => Math.hypot(f[0] - x, f[1] - z) < 14)) farolas.push([x, z]);
     }
     resto -= L;
   }
