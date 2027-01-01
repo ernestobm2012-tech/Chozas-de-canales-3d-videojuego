@@ -413,7 +413,7 @@
     if (preso >= 0) { joy.x = joy.y = 0; for (const k in teclas) teclas[k] = 0; pos.x = ux; pos.z = uz; quiereSaltar = false; }
     prisionero(dt); ajustaTorre();
     if (modo === 'paseo' && preso < 0 && !ganado) { crono += dt; if ((crono | 0) !== segundo) { segundo = crono | 0; rotulo_(); } }
-    if (Math.hypot(pos.x - ux, pos.z - uz) > 12) { alt = vy = 0; camLista = false; ux = pos.x; uz = pos.z; corona = null; rueda = -1; }   // si se ha saltado de sitio, al suelo
+    if (Math.hypot(pos.x - ux, pos.z - uz) > 12) { alt = vy = maxCaida = 0; camLista = false; ux = pos.x; uz = pos.z; corona = null; rueda = -1; }   // si se ha saltado de sitio, al suelo
     const empuja = Math.hypot(joy.x, joy.y) > 0.25 || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some(k => teclas[k]);
     // agachado se anda despacio (se recorta el paso que acaba de dar)
     if (sigilo && alt >= 0) { pos.x = ux + (pos.x - ux) * 0.42; pos.z = uz + (pos.z - uz) * 0.42; }
@@ -575,7 +575,7 @@
   const comenzar = () => {
     if (!anim) return;
     document.getElementById('fin').hidden = true; puntos_ = limpias = 0; manchado_ = ganado = false;
-    son.arrancar(); empezar('paseo'); alt = vy = 0; cogidas_ = 0; crono = 0; pillajes = 0; preso = -1; vida.reinicia(6); coger = null; agacha(false);
+    son.arrancar(); empezar('paseo'); alt = vy = maxCaida = 0; cogidas_ = 0; crono = 0; pillajes = 0; preso = -1; vida.reinicia(6); coger = null; agacha(false);
     for (const u of uvas) { u.cogida = false; u.m.visible = true; u.m.children[u.m.children.length - 1].visible = true; }
     rotulo_();
     avisar('Que no te vea la guardia en los tejados ni en las zonas rojas. 🥷 te escondes mejor.', 6);
