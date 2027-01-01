@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Protagonista</title>
+<style>*{margin:0;padding:0}html,body{height:100%;overflow:hidden;background:#000;touch-action:none}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script src="heroe.js"></script>
+<script>
+(async () => {
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+// cielo de atardecer (fondo y reflejos)
+const cielo = (() => { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d');
+  const d = g.createLinearGradient(0, 0, 0, 512); d.addColorStop(0, '#1b2846'); d.addColorStop(0.36, '#4d5174'); d.addColorStop(0.47, '#a96a52'); d.addColorStop(0.52, '#cf9060'); d.addColorStop(0.55, '#5d4334'); d.addColorStop(1, '#1c1512');
+  g.fillStyle = d; g.fillRect(0, 0, 1024, 512);
+  const t = new THREE.CanvasTexture(cv); t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding; return t; })();
+const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(cielo).texture; scene.background = cielo;
+scene.fog = new THREE.Fog(0x8c6455, 9, 40);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 100);
+scene.add(new THREE.HemisphereLight(0x9fb4e0, 0x6a4a34, 0.35));
+const sol = new THREE.DirectionalLight(0xffd3a0, 1.9); sol.position.set(2.6, 3.2, 3.4); sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -0.0002; sol.shadow.normalBias = 0.012;
+Object.assign(sol.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12 }); scene.add(sol);
+const contra = new THREE.DirectionalLight(0xff9c5c, 1.5); contra.position.set(-3.5, 2.4, -2.6); scene.add(contra);
+const relleno = new THREE.DirectionalLight(0x8fa8e8, 0.55); relleno.position.set(-3, 1.2, 2.5); scene.add(relleno);
+const caraL = new THREE.PointLight(0xffd9b8, 0.55, 3); caraL.position.set(0.3, 1.55, 0.7); scene.add(caraL);
+// suelo de losas
+const losa = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d'); g.fillStyle = '#2d2420'; g.fillRect(0, 0, 512, 512);
+  let s = 5; const az = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let f = 0; f < 6; f++) for (let k = -1; k < 6; k++) { const v = 70 + az() * 50 | 0; g.fillStyle = `rgb(${v + 14},${v},${v - 10})`; g.fillRect(k * 102 + (f % 2) * 51 + 3, f * 85 + 3, 96, 79); }
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(0,0,0,${az() * 0.25})`; g.fillRect(az() * 512, az() * 512, 2, 2); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 20); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; })();
+const suelo = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), new THREE.MeshStandardMaterial({ map: losa, roughness: 0.9 })); suelo.rotation.x = -Math.PI / 2; suelo.receiveShadow = true; scene.add(suelo);
+
+const h = await cargarHeroe('./', renderer); scene.add(h.grupo);
+window.__ver = {
+  h,
+  mirar(ang, dist = 4.3, ym = 0.95, yc = 1.15) {
+    camera.position.set(Math.sin(ang) * dist, yc, Math.cos(ang) * dist); camera.lookAt(0, ym, 0);
+    // las luces acompañan a la cámara
+    const giro = (l, x, y, z) => l.position.set(x * Math.cos(ang) + z * Math.sin(ang), y, -x * Math.sin(ang) + z * Math.cos(ang));
+    giro(sol, 2.6, 3.2, 3.2); giro(contra, -3.2, 2.6, -2.8); giro(relleno, -3, 1.2, 2.5);
+    renderer.render(scene, camera);
+  }
+};
+let ang = 0.35, x0 = null;
+__ver.mirar(ang);
+addEventListener('pointerdown', e => x0 = e.clientX);
+addEventListener('pointermove', e => { if (x0 === null) return; ang -= (e.clientX - x0) * 0.01; x0 = e.clientX; __ver.mirar(ang); });
+addEventListener('pointerup', () => x0 = null);
+})();
+</script></body></html>
