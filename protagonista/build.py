@@ -386,7 +386,7 @@ def pinta(p):
     zona *= 1 - np.clip(lab * 1.8 - 0.2, 0, 1)
     mezcla(zona * np.clip(0.8 + 0.4 * grano(p, 800), 0, 1), (68, 48, 36), 0.72)
     # sombra de la capucha sobre la parte alta de la cara
-    col *= (1 - 0.16 * np.clip((y - (ojos[1] - 0.004)) / 0.035, 0, 1))[:, None]
+    col *= (1 - 0.56 * np.clip((y - (ojos[1] - 0.03)) / 0.042, 0, 1))[:, None]
     return col
 
 for f, ft in zip(F, FT):
@@ -446,6 +446,7 @@ def capas(nombre, d, largo, color, n=7):
         P = V + NB * (0.0004 + largo * h)
         uv = np.stack([d, np.full(len(V), h)], 1)
         c = np.tile(np.array(color, float) / 255 * (0.75 + 0.55 * h), (len(V), 1))
+        c = c * (1 - 0.5 * np.clip((P[:, 1] - (ojos[1] - 0.03)) / 0.042, 0, 1))[:, None]
         emite(f'{nombre}{k}', 'fibra', P, tri(caras), W, c, uv)
 capas('barba', dens, 0.0062, (62, 45, 34))
 capas('pelo', pelo_ * (1 - dens), 0.005, (40, 30, 24), 5)
@@ -466,7 +467,7 @@ for lado in ('l', 'r'):
             ph = 2 * math.pi * b / n2
             d = np.array([math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)])
             pts.append(c0 + d * R * 0.97)
-            cols.append((0.02, 0.015, 0.012) if th < 0.17 else (0.06, 0.032, 0.018) if th < 0.46 else (0.55, 0.51, 0.49))
+            cols.append((0.02, 0.015, 0.012) if th < 0.17 else (0.045, 0.024, 0.014) if th < 0.46 else (0.36, 0.33, 0.32))
     for a in range(n1):
         for b in range(n2):
             i, j = a * n2 + b, a * n2 + (b + 1) % n2
@@ -636,11 +637,13 @@ def capucha():
             x = math.sin(ph) * rx * 1.06 * ancho
             y = math.cos(ph) * ry * 1.04 * ancho
             if arriba > 0:
-                pico = math.exp(-(ph / 0.42) ** 2)
-                z += pico * 0.045 * (1 - k) ** 2.2         # pico sobre la frente
-                y -= pico * 0.062 * (1 - k) ** 2.4
-                y += math.exp(-(ph / 0.5) ** 2) * 0.05 * math.exp(-((k - 0.62) / 0.24) ** 2)
-                z -= math.exp(-(ph / 0.4) ** 2) * 0.035 * math.exp(-((k - 0.75) / 0.2) ** 2)
+                pico = math.exp(-(ph / 0.46) ** 2)
+                z += pico * 0.078 * (1 - k) ** 2.2         # pico sobre la frente
+                y -= 0.052 * math.exp(-(ph / 1.0) ** 2) * (1 - k) ** 2.4
+                y += 0.012 * math.exp(-(ph / 0.22) ** 2) * (1 - k) ** 2.4
+                punta = math.exp(-(ph / 0.36) ** 2) * math.exp(-((k - 0.64) / 0.2) ** 2)
+                y += 0.068 * punta                          # punta de atrás
+                z -= 0.055 * punta
             else:
                 baja = -arriba
                 x *= 1 + 0.38 * baja * (1 - baja * 0.5)
@@ -661,6 +664,14 @@ c = tinte((228, 221, 205), pts, 0.04)
 fil = np.arange(len(pts)) // 65
 c[fil <= 1] = np.array([0.50, 0.38, 0.17])
 emite('capucha', 'lino', pts, tr, pw, c, doble=True)
+centro_c = hc + np.array([0, -0.01, 0.01])
+dentro_p = centro_c + (pts - centro_c) * 0.972
+tr_in = []
+for a_, b_, c_ in tr:
+    nn = np.cross(dentro_p[b_] - dentro_p[a_], dentro_p[c_] - dentro_p[a_])
+    hacia_fuera = nn @ ((dentro_p[a_] + dentro_p[b_] + dentro_p[c_]) / 3 - centro_c) > 0
+    tr_in.append([a_, c_, b_] if hacia_fuera else [a_, b_, c_])
+emite('forro', 'lino', dentro_p, tr_in, pw, tinte((46, 38, 32), dentro_p, 0.05))
 
 # esclavina: la tela de la capucha que cae sobre los hombros, acabada en pico
 hom_ids = [i for i in range(len(V)) if torso_w[i] + brazo_w[i] + cabeza_w[i] > 0.5 and V[i, 1] > hombro - 0.35]

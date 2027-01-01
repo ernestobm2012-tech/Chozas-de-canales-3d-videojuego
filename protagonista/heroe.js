@@ -1,6 +1,6 @@
 'use strict';
 // Monta el protagonista (esqueleto, ropa y texturas) a partir de heroe.json + heroe.bin
-async function cargarHeroe(base, renderer) {
+async function cargarHeroe(base, renderer, opciones = {}) {
   const [info, bin, piel] = await Promise.all([
     fetch(base + 'heroe.json').then(r => r.json()), fetch(base + 'heroe.bin').then(r => r.arrayBuffer()),
     new Promise((ok, mal) => new THREE.TextureLoader().load(base + 'piel.jpg', ok, undefined, mal))
@@ -117,25 +117,49 @@ float triVal(){ vec3 p = vB*escala; vec3 w = pow(abs(normalize(vBn)), vec3(5.));
   });
   grupo.updateMatrixWorld(true);
   const esqueleto = new THREE.Skeleton(huesos);
-  const ondulan = [];
+  // En el juego: salida en color real (el juego no convierte), un poco de relleno para la noche y metal menos espejo
+  if (opciones.juego) {
+    MAT.metal.metalness = 0.35; MAT.metal.roughness = 0.45;
+    for (const [nombre, m] of Object.entries(MAT)) {
+      const antes = m.onBeforeCompile, clave = m.customProgramCacheKey();
+      m.onBeforeCompile = sh => { antes(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <encodings_fragment>', 'gl_FragColor.rgb = pow(gl_FragColor.rgb + diffuseColor.rgb * 0.2, vec3(0.4545));'); };
+      m.customProgramCacheKey = () => 'juego-' + nombre + clave;
+    }
+  }
+  // se juntan las piezas que comparten material: muchas menos llamadas de dibujo
+  const dobles = {}, grupos = new Map();
   for (const q of info.piezas) {
     let o = q.o;
     const lee = (T, n) => { const a = new T(bin, o, n); o += Math.ceil(a.byteLength / 4) * 4; return a; };
-    const P = lee(Float32Array, q.n * 3), N = lee(Float32Array, q.n * 3), UV = lee(Float32Array, q.n * 2), C = lee(Float32Array, q.n * 3),
-      Wt = lee(Float32Array, q.n * 4), Om = lee(Float32Array, q.n), J = lee(Uint16Array, q.n * 4), I = lee(Uint16Array, q.t * 3);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(UV), 2));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3));
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(J), 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(Wt), 4));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1));
+    const d = { P: lee(Float32Array, q.n * 3), N: lee(Float32Array, q.n * 3), UV: lee(Float32Array, q.n * 2), C: lee(Float32Array, q.n * 3),
+      Wt: lee(Float32Array, q.n * 4), Om: lee(Float32Array, q.n), J: lee(Uint16Array, q.n * 4), I: lee(Uint16Array, q.t * 3), n: q.n };
+    const sombra = q.mat !== 'fibra', recibe = !/capucha|forro|ojo/.test(q.nombre);
+    const k = [q.mat, !!q.doble, sombra, recibe].join();
+    if (!grupos.has(k)) grupos.set(k, { q, sombra, recibe, l: [] });
+    grupos.get(k).l.push(d);
+  }
+  const ondulan = [];
+  for (const { q, sombra, recibe, l } of grupos.values()) {
+    const total = l.reduce((s, d) => s + d.n, 0), g = new THREE.BufferGeometry();
+    const junta = (campo, T, tam) => { const a = new T(total * tam); let o = 0; for (const d of l) { a.set(d[campo], o); o += d.n * tam; } return a; };
+    const P = junta('P', Float32Array, 3), Om = junta('Om', Float32Array, 1);
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(junta('N', Float32Array, 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(junta('UV', Float32Array, 2), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(junta('C', Float32Array, 3), 3));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(junta('J', Uint16Array, 4), 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(junta('Wt', Float32Array, 4), 4));
+    const I = []; let base_ = 0; for (const d of l) { for (const i of d.I) I.push(i + base_); base_ += d.n; }
+    g.setIndex(new THREE.BufferAttribute(total > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
     let mat = MAT[q.mat];
-    if (q.doble) { mat = MAT[q.mat].clone(); mat.side = THREE.DoubleSide; mat.onBeforeCompile = MAT[q.mat].onBeforeCompile; mat.customProgramCacheKey = MAT[q.mat].customProgramCacheKey; }
-    const m = new THREE.SkinnedMesh(g, mat); m.name = q.nombre; m.frustumCulled = false; m.castShadow = q.mat !== 'fibra'; m.receiveShadow = !/capucha|ojo/.test(q.nombre);
+    if (q.doble) {
+      if (!dobles[q.mat]) { const m = dobles[q.mat] = mat.clone(); m.side = THREE.DoubleSide; m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey; }
+      mat = dobles[q.mat];
+    }
+    const m = new THREE.SkinnedMesh(g, mat); m.name = q.mat; m.frustumCulled = false; m.castShadow = sombra; m.receiveShadow = recibe;
     grupo.add(m); m.bind(esqueleto, new THREE.Matrix4());
-    if (Om.some(v => v > 0)) ondulan.push({ g, base: Float32Array.from(P), om: Float32Array.from(Om) });
+    const moviles = []; Om.forEach((v, i) => { if (v > 0) moviles.push(i); });
+    if (moviles.length) ondulan.push({ g, base: Float32Array.from(P), om: Om, moviles });
   }
 
   // ---------- posturas: cada hueso apunta en una dirección ----------
@@ -163,8 +187,8 @@ float triVal(){ vec3 p = vB*escala; vec3 w = pow(abs(normalize(vBn)), vec3(5.));
   function viento(t, vuelo = 0.1) {
     for (const o of ondulan) {
       const p = o.g.attributes.position, b = o.base;
-      for (let i = 0; i < p.count; i++) {
-        const k = o.om[i]; if (!k) continue;
+      for (const i of o.moviles) {
+        const k = o.om[i];
         const x = b[i * 3], y = b[i * 3 + 1], z = b[i * 3 + 2], ola = Math.sin(t * 6 + y * 9 + x * 11) * 0.028 * k * (0.25 + vuelo);
         p.setXYZ(i, x * (1 + 0.12 * k * vuelo), y + 0.22 * k * vuelo * vuelo, z - 0.42 * k * vuelo + ola);
       }
